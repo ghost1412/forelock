@@ -1,0 +1,275 @@
+// Package proof defines the self-contained ".qproof" evidence bundle and its
+// fully offline verification.
+//
+// A bundle carries everything needed to check, without contacting any server,
+// that an artifact's digests were recorded in a log: the entry, its position
+// in the Merkle tree, the inclusion proof, and the log's ML-DSA-65 signed
+// checkpoint. The artifact itself must be supplied again at verification time
+// so its digests can be recomputed.
+package proof
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/qday-kit/qday/pkg/log"
+	"github.com/qday-kit/qday/pkg/merkle"
+	"github.com/qday-kit/qday/pkg/pqsig"
+)
+
+// Bundle identification.
+const (
+	Format  = "qday-proof"
+	Version = 1
+)
+
+// Verification failures. They are wrapped with details; test with errors.Is.
+var (
+	ErrFormat           = errors.New("malformed proof bundle")
+	ErrArtifactMismatch = errors.New("artifact does not match the proof")
+	ErrInclusion        = errors.New("inclusion proof does not match the checkpoint")
+	ErrSignature        = errors.New("checkpoint signature is invalid")
+	ErrKeyMismatch      = errors.New("proof was not issued by the trusted log key")
+	ErrNoKey            = errors.New("no log public key available: pass the log's public key with --pubkey")
+)
+
+// LogKey identifies the log key that signed the checkpoint.
+type LogKey struct {
+	// Fingerprint is the lowercase hex SHA-256 of the raw public key.
+	Fingerprint string `json:"fingerprint"`
+	// PublicKey optionally embeds the raw public key (base64 in JSON).
+	// Embedded keys are a convenience only: they are as forgeable as the
+	// rest of the bundle and must not be trusted on their own.
+	PublicKey []byte `json:"public_key,omitempty"`
+}
+
+// Bundle is the content of a .qproof file.
+type Bundle struct {
+	Format         string               `json:"format"`
+	Version        int                  `json:"version"`
+	Entry          log.Entry            `json:"entry"`
+	LeafIndex      uint64               `json:"leaf_index"`
+	InclusionProof []merkle.Hash        `json:"inclusion_proof"`
+	Checkpoint     log.SignedCheckpoint `json:"checkpoint"`
+	LogKey         LogKey               `json:"log_key"`
+}
+
+// New builds the bundle for entry from receipt number i of res.
+func New(entry log.Entry, res *log.Result, i int, embedKey bool) (*Bundle, error) {
+	if i < 0 || i >= len(res.Receipts) {
+		return nil, fmt.Errorf("receipt %d not present (have %d)", i, len(res.Receipts))
+	}
+	r := res.Receipts[i]
+	b := &Bundle{
+		Format:         Format,
+		Version:        Version,
+		Entry:          entry,
+		LeafIndex:      r.Index,
+		InclusionProof: r.InclusionProof,
+		Checkpoint:     res.Checkpoint,
+		LogKey:         LogKey{Fingerprint: res.Fingerprint},
+	}
+	if b.InclusionProof == nil {
+		b.InclusionProof = []merkle.Hash{}
+	}
+	if embedKey {
+		b.LogKey.PublicKey = res.PublicKey
+	}
+	return b, nil
+}
+
+// Marshal returns the indented JSON form of the bundle.
+func (b *Bundle) Marshal() ([]byte, error) {
+	out, err := json.MarshalIndent(b, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+// Parse decodes a bundle strictly: unknown fields, trailing data and
+// unsupported versions are rejected.
+func Parse(data []byte) (*Bundle, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var b Bundle
+	if err := dec.Decode(&b); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
+	}
+	if dec.More() {
+		return nil, fmt.Errorf("%w: trailing data", ErrFormat)
+	}
+	if b.Format != Format {
+		return nil, fmt.Errorf("%w: format is %q, want %q", ErrFormat, b.Format, Format)
+	}
+	if b.Version != Version {
+		return nil, fmt.Errorf("%w: unsupported version %d", ErrFormat, b.Version)
+	}
+	return &b, nil
+}
+
+// Expect describes the artifact the verifier holds. Every field set must
+// match the bundle's entry exactly.
+type Expect struct {
+	// Type, if non-empty, must equal the entry type.
+	Type string
+	// Artifact must equal the entry's primary artifact (both digests and size).
+	Artifact log.Artifact
+	// SignedData must equal the entry's signed data; nil requires the entry to
+	// have none.
+	SignedData *log.Artifact
+	// Metadata lists key/value pairs the entry's metadata must contain.
+	Metadata map[string]string
+}
+
+// Options configures Verify.
+type Options struct {
+	// TrustedKey is the log public key obtained out of band. If nil, only the
+	// key embedded in the bundle is available, and the result is flagged as
+	// not independently trusted.
+	TrustedKey *pqsig.PublicKey
+}
+
+// Result describes a successfully verified bundle.
+type Result struct {
+	Entry       log.Entry
+	LeafIndex   uint64
+	Checkpoint  log.SignedCheckpoint
+	Fingerprint string
+	// KeyTrusted is true when the checkpoint was verified with a key supplied
+	// by the caller, false when only the bundle's embedded key was used.
+	KeyTrusted bool
+}
+
+// Verify checks the bundle completely offline:
+//
+//  1. the entry matches the artifact the caller holds (both digests);
+//  2. the entry's leaf hash is included, at the claimed index, in the tree
+//     whose root the checkpoint states;
+//  3. the checkpoint carries a valid ML-DSA-65 signature from the log key,
+//     which must be the trusted key if one is supplied.
+func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
+	if b.Format != Format || b.Version != Version {
+		return nil, fmt.Errorf("%w: unsupported format or version", ErrFormat)
+	}
+	if err := b.Entry.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: entry: %v", ErrFormat, err)
+	}
+	if err := matches(b.Entry, want); err != nil {
+		return nil, err
+	}
+
+	leaf, err := b.Entry.LeafHash()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
+	}
+	cp := b.Checkpoint
+	if err := merkle.VerifyInclusion(leaf, b.LeafIndex, cp.TreeSize, b.InclusionProof, cp.RootHash); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInclusion, err)
+	}
+
+	pk, trusted, err := resolveKey(b.LogKey, opts.TrustedKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := cp.Verify(pk); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrSignature, err)
+	}
+	return &Result{
+		Entry:       b.Entry,
+		LeafIndex:   b.LeafIndex,
+		Checkpoint:  cp,
+		Fingerprint: pk.Fingerprint(),
+		KeyTrusted:  trusted,
+	}, nil
+}
+
+func matches(e log.Entry, want Expect) error {
+	if want.Type != "" && e.Type != want.Type {
+		return fmt.Errorf("%w: proof is for a %q entry, not %q", ErrArtifactMismatch, e.Type, want.Type)
+	}
+	if e.Artifact != want.Artifact {
+		return fmt.Errorf("%w: digests or size differ (the artifact was modified, or this proof belongs to another artifact)", ErrArtifactMismatch)
+	}
+	switch {
+	case want.SignedData == nil && e.SignedData != nil:
+		return fmt.Errorf("%w: proof covers a signature together with its data", ErrArtifactMismatch)
+	case want.SignedData != nil && e.SignedData == nil:
+		return fmt.Errorf("%w: proof does not cover signed data", ErrArtifactMismatch)
+	case want.SignedData != nil && *e.SignedData != *want.SignedData:
+		return fmt.Errorf("%w: the signed data differs from the data in the proof", ErrArtifactMismatch)
+	}
+	for k, v := range want.Metadata {
+		if got, ok := e.Metadata[k]; !ok || got != v {
+			return fmt.Errorf("%w: metadata %q differs", ErrArtifactMismatch, k)
+		}
+	}
+	return nil
+}
+
+// resolveKey picks the key to verify the checkpoint with. A trusted key must
+// match the fingerprint the bundle claims; otherwise the embedded key is used
+// after checking that it hashes to the claimed fingerprint.
+func resolveKey(k LogKey, trusted *pqsig.PublicKey) (*pqsig.PublicKey, bool, error) {
+	claimed := strings.ToLower(k.Fingerprint)
+	if len(k.PublicKey) != 0 && pqsig.Fingerprint(k.PublicKey) != claimed {
+		return nil, false, fmt.Errorf("%w: embedded public key does not match the stated fingerprint", ErrFormat)
+	}
+	if trusted != nil {
+		if got := trusted.Fingerprint(); got != claimed {
+			return nil, false, fmt.Errorf("%w: proof names key %s, trusted key is %s", ErrKeyMismatch, claimed, got)
+		}
+		return trusted, true, nil
+	}
+	if len(k.PublicKey) == 0 {
+		return nil, false, ErrNoKey
+	}
+	pk, err := pqsig.ParsePublicKey(k.PublicKey)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: embedded public key: %v", ErrFormat, err)
+	}
+	return pk, false, nil
+}
+
+// ExpectFromEntry returns the Expect that matches exactly the given entry.
+func ExpectFromEntry(e log.Entry) Expect {
+	return Expect{Type: e.Type, Artifact: e.Artifact, SignedData: e.SignedData, Metadata: e.Metadata}
+}
+
+// ReadFile loads and parses a .qproof file.
+func ReadFile(path string) (*Bundle, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(data)
+}
+
+// WriteFile writes the bundle to path. Unless overwrite is set it refuses to
+// replace an existing file, because a proof is evidence.
+func WriteFile(path string, b *Bundle, overwrite bool) error {
+	data, err := b.Marshal()
+	if err != nil {
+		return err
+	}
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if overwrite {
+		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o644)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s already exists (use --force to overwrite)", path)
+		}
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
