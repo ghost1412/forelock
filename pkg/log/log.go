@@ -364,6 +364,22 @@ func (l *Log) Proof(index uint64) (*Result, error) {
 	}, nil
 }
 
+// InclusionProofAt returns the inclusion proof of entry index in the tree of
+// the given size, which must not exceed the latest checkpoint's size. It is
+// used to re-base a receipt onto an earlier checkpoint (for example one that
+// witnesses cosigned).
+func (l *Log) InclusionProofAt(index, size uint64) ([]merkle.Hash, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if size > l.latest.TreeSize {
+		return nil, fmt.Errorf("size %d is beyond the latest checkpoint (%d)", size, l.latest.TreeSize)
+	}
+	if index >= size {
+		return nil, fmt.Errorf("index %d is not in a tree of size %d", index, size)
+	}
+	return l.tree.InclusionProof(index, size)
+}
+
 // Consistency returns the proof that the tree of size old is a prefix of the
 // tree of size new. It requires 0 < old <= new <= the latest checkpoint size.
 func (l *Log) Consistency(old, new uint64) ([]merkle.Hash, error) {

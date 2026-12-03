@@ -124,7 +124,8 @@ func TestParseRejects(t *testing.T) {
 	bad := map[string]string{
 		"not json":      "nope",
 		"wrong format":  strings.Replace(s, `"forelock-proof"`, `"other"`, 1),
-		"wrong version": strings.Replace(s, `"version": 1`, `"version": 2`, 1),
+		"wrong version": strings.Replace(s, `"version": 1`, `"version": 3`, 1),
+		"version zero":  strings.Replace(s, `"version": 1`, `"version": 0`, 1),
 		"unknown field": strings.Replace(s, `"leaf_index"`, `"extra": 1, "leaf_index"`, 1),
 		"trailing data": s + "{}",
 		"bad hash":      strings.Replace(s, `"root_hash": "`, `"root_hash": "zz`, 1),

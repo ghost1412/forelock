@@ -6,6 +6,11 @@
 // in the Merkle tree, the inclusion proof, and the log's ML-DSA-65 signed
 // checkpoint. The artifact itself must be supplied again at verification time
 // so its digests can be recomputed.
+//
+// Version 2 bundles additionally carry witness cosignatures of the
+// checkpoint. Verification can then require a quorum of trusted witnesses,
+// which removes the need to trust the log operator alone. Version 1 bundles
+// remain valid and verifiable; they simply carry no cosignatures.
 package proof
 
 import (
@@ -15,16 +20,24 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/ghost1412/forelock/pkg/log"
 	"github.com/ghost1412/forelock/pkg/merkle"
 	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/witness"
 )
 
 // Bundle identification.
 const (
-	Format  = "forelock-proof"
-	Version = 1
+	Format = "forelock-proof"
+	// Version1 bundles carry no cosignatures; Version2 bundles may.
+	Version1 = 1
+	Version2 = 2
+	// Version is the version of a freshly built bundle without witnesses.
+	// Bundles are only upgraded to Version2 when cosignatures are attached,
+	// so evidence without witnesses stays readable by Phase 1 verifiers.
+	Version = Version1
 )
 
 // Verification failures. They are wrapped with details; test with errors.Is.
@@ -35,6 +48,8 @@ var (
 	ErrSignature        = errors.New("checkpoint signature is invalid")
 	ErrKeyMismatch      = errors.New("proof was not issued by the trusted log key")
 	ErrNoKey            = errors.New("no log public key available: pass the log's public key with --pubkey")
+	ErrQuorum           = errors.New("witness quorum not met")
+	ErrQuorumConfig     = errors.New("impossible witness quorum")
 )
 
 // LogKey identifies the log key that signed the checkpoint.
@@ -56,6 +71,19 @@ type Bundle struct {
 	InclusionProof []merkle.Hash        `json:"inclusion_proof"`
 	Checkpoint     log.SignedCheckpoint `json:"checkpoint"`
 	LogKey         LogKey               `json:"log_key"`
+	// Cosignatures are witness cosignatures of Checkpoint (version 2 only).
+	Cosignatures []witness.Cosignature `json:"cosignatures,omitempty"`
+}
+
+// AttachCosignatures adds witness cosignatures to the bundle and upgrades it
+// to version 2. Nothing is verified here: the cosignatures are checked
+// against trusted witness keys by Verify.
+func (b *Bundle) AttachCosignatures(cs []witness.Cosignature) {
+	if len(cs) == 0 {
+		return
+	}
+	b.Cosignatures = append([]witness.Cosignature(nil), cs...)
+	b.Version = Version2
 }
 
 // New builds the bundle for entry from receipt number i of res.
@@ -106,7 +134,13 @@ func Parse(data []byte) (*Bundle, error) {
 	if b.Format != Format {
 		return nil, fmt.Errorf("%w: format is %q, want %q", ErrFormat, b.Format, Format)
 	}
-	if b.Version != Version {
+	switch b.Version {
+	case Version1:
+		if len(b.Cosignatures) != 0 {
+			return nil, fmt.Errorf("%w: version 1 bundles cannot carry cosignatures", ErrFormat)
+		}
+	case Version2:
+	default:
 		return nil, fmt.Errorf("%w: unsupported version %d", ErrFormat, b.Version)
 	}
 	return &b, nil
@@ -132,6 +166,13 @@ type Options struct {
 	// key embedded in the bundle is available, and the result is flagged as
 	// not independently trusted.
 	TrustedKey *pqsig.PublicKey
+	// WitnessKeys are the trusted witness public keys, obtained out of band.
+	// Quorum of them must have validly cosigned the checkpoint.
+	WitnessKeys []*pqsig.PublicKey
+	// Quorum is the number K of distinct trusted witnesses that must have
+	// cosigned. Zero means witnesses are not required: cosignatures are then
+	// not evaluated at all and the result is flagged as not witnessed.
+	Quorum int
 }
 
 // Result describes a successfully verified bundle.
@@ -143,6 +184,17 @@ type Result struct {
 	// KeyTrusted is true when the checkpoint was verified with a key supplied
 	// by the caller, false when only the bundle's embedded key was used.
 	KeyTrusted bool
+	// WitnessQuorum is the quorum that was required (0: none).
+	WitnessQuorum int
+	// Witnesses lists the distinct trusted witnesses whose cosignature
+	// verified; it is only filled when a quorum was required.
+	Witnesses []witness.Valid
+	// WitnessedBy is the time by which Quorum distinct trusted witnesses had
+	// observed the checkpoint (the Quorum-th earliest observation). It is
+	// zero when no quorum was required.
+	WitnessedBy time.Time
+	// WitnessNotes lists cosignatures that were ignored and why.
+	WitnessNotes []string
 }
 
 // Verify checks the bundle completely offline:
@@ -151,10 +203,23 @@ type Result struct {
 //  2. the entry's leaf hash is included, at the claimed index, in the tree
 //     whose root the checkpoint states;
 //  3. the checkpoint carries a valid ML-DSA-65 signature from the log key,
-//     which must be the trusted key if one is supplied.
+//     which must be the trusted key if one is supplied;
+//  4. if a quorum is required, at least Quorum distinct trusted witnesses
+//     validly cosigned the checkpoint.
 func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
-	if b.Format != Format || b.Version != Version {
+	if b.Format != Format || (b.Version != Version1 && b.Version != Version2) {
 		return nil, fmt.Errorf("%w: unsupported format or version", ErrFormat)
+	}
+	if b.Version == Version1 && len(b.Cosignatures) != 0 {
+		return nil, fmt.Errorf("%w: version 1 bundles cannot carry cosignatures", ErrFormat)
+	}
+	if opts.Quorum < 0 {
+		return nil, fmt.Errorf("%w: quorum must not be negative", ErrQuorumConfig)
+	}
+	if opts.Quorum > 0 {
+		if n := witness.DistinctKeys(opts.WitnessKeys); opts.Quorum > n {
+			return nil, fmt.Errorf("%w: quorum %d exceeds the %d distinct trusted witness key(s)", ErrQuorumConfig, opts.Quorum, n)
+		}
 	}
 	if err := b.Entry.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: entry: %v", ErrFormat, err)
@@ -179,13 +244,25 @@ func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
 	if err := cp.Verify(pk); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSignature, err)
 	}
-	return &Result{
+	res := &Result{
 		Entry:       b.Entry,
 		LeafIndex:   b.LeafIndex,
 		Checkpoint:  cp,
 		Fingerprint: pk.Fingerprint(),
 		KeyTrusted:  trusted,
-	}, nil
+	}
+	if opts.Quorum > 0 {
+		tally := witness.Count(cp.Checkpoint, b.Cosignatures, opts.WitnessKeys)
+		res.WitnessQuorum = opts.Quorum
+		res.Witnesses = tally.Valid
+		res.WitnessNotes = tally.Ignored
+		if len(tally.Valid) < opts.Quorum {
+			return nil, fmt.Errorf("%w: %d of the required %d trusted witnesses cosigned this checkpoint (%d cosignature(s) in the proof)",
+				ErrQuorum, len(tally.Valid), opts.Quorum, len(b.Cosignatures))
+		}
+		res.WitnessedBy, _ = tally.QuorumTime(opts.Quorum)
+	}
+	return res, nil
 }
 
 func matches(e log.Entry, want Expect) error {
