@@ -111,13 +111,13 @@ func ParsePrivateKey(b []byte) (*PrivateKey, error) {
 }
 
 // MarshalPublicKey returns the PEM encoding of pk.
-func MarshalPublicKey(pk *PublicKey) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: PublicPEMType, Bytes: pk.Bytes()})
-}
+func MarshalPublicKey(pk *PublicKey) []byte { return encodePEM(PublicPEMType, pk.Bytes()) }
 
 // MarshalPrivateKey returns the PEM encoding of sk.
-func MarshalPrivateKey(sk *PrivateKey) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: PrivatePEMType, Bytes: sk.Bytes()})
+func MarshalPrivateKey(sk *PrivateKey) []byte { return encodePEM(PrivatePEMType, sk.Bytes()) }
+
+func encodePEM(blockType string, b []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: blockType, Bytes: b})
 }
 
 // UnmarshalPublicKey parses a PEM-encoded public key.
