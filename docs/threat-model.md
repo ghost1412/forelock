@@ -146,6 +146,50 @@ history the operator does not control alone, the operator cannot show a
 different tree for that size. The commit time is the host's, not a proof of time
 by itself.
 
+## What OpenTimestamps adds, and what it does not
+
+`forelock ots` ([external-anchoring.md](external-anchoring.md)) timestamps a
+checkpoint's digest in the Bitcoin chain through OpenTimestamps calendar servers.
+It is a third kind of evidence: it needs neither the log operator nor witnesses.
+
+**Adds:** a confirmed Bitcoin attestation shows that the checkpoint (origin, size,
+root, claimed timestamp) **existed no later than a Bitcoin block**. An operator who
+backdates a checkpoint cannot also obtain an older Bitcoin timestamp for it, so this
+bounds the real age of a checkpoint without trusting the operator's clock, and it
+does so without having to trust any witness to be honest. It also pins the root for
+that tree size: a different root for the same size has no such timestamp.
+
+**Does not fix, or only partly:**
+
+* *It is an upper bound on age, not the signing time.* The operator can still have
+  signed earlier; and block times and calendar delays make it accurate to hours, not
+  seconds.
+* *Third-party services.* OpenTimestamps calendars are run by others. They can go
+  away or refuse to stamp (availability), and a pending timestamp is lost if its
+  calendar loses the aggregation data before you `upgrade`. They cannot backdate.
+  Upgrading and keeping the completed `.ots` removes the dependency on them.
+* *Bitcoin is verified by you or not at all.* Forelock does not check proof of work or
+  header chains. By default it only reports the merkle root the path commits to and
+  says it is "not independently checked against Bitcoin". Confirmation needs a block
+  header or merkle root you obtained from your own node (`--block-header-file`,
+  `--bitcoin-merkle-root`). `--explorer` asks a web service instead and so adds trust
+  in that service (and in your connection to it); it is opt-in and loudly flagged.
+* *The digest does not cover the log signature.* An `.ots` file shows that these
+  checkpoint bytes existed, not that the log key signed them. Pin the log key as for
+  any proof.
+* *Quantum assumptions.* The evidence rests on SHA-256 and on the cost of rewriting
+  Bitcoin's block-header chain (proof of work). That does not depend on a signature
+  scheme, but Bitcoin as a whole also uses ECDSA and Schnorr signatures, which a
+  large quantum computer could forge. Forging transactions does not rewrite the
+  header chain; rewriting recent history would require out-computing the honest
+  miners, a different and costlier attack. That is a reasoned caveat, not a proof:
+  the guarantee is only as good as Bitcoin's consensus, its mining distribution, and
+  SHA-256 remaining sound, and it gets stronger the more blocks are built on top of
+  the attested one.
+* *Unevaluated operations.* The `.ots` format allows SHA-1, RIPEMD-160, Keccak-256 and
+  reverse operations; Forelock does not evaluate them and reports any branch through
+  one as unverified rather than trusting it.
+
 ### The verifying key
 
 The embedded public key in a `.qproof` is not evidence of anything: an attacker
@@ -176,6 +220,10 @@ proof and ML-DSA signature before writing a proof, and pins the key with
 * **ML-DSA-65 (FIPS 204)** unforgeability, via the CIRCL implementation. It
   is a standardized lattice scheme, but young; the log key should be rotated
   and witnessed rather than trusted indefinitely.
+* **OpenTimestamps and Bitcoin** (only if you use `forelock ots`): SHA-256 for the
+  timestamp's hash path, and Bitcoin's proof-of-work chain for the "no later than"
+  bound. See "What OpenTimestamps adds, and what it does not" for the caveats,
+  including that Bitcoin's own transaction signatures are not post-quantum.
 * **RFC 6962 Merkle tree** second-preimage resistance, provided by the 0x00 /
   0x01 domain-separation prefixes.
 * **Canonical serialization.** Entries and checkpoints are hashed or signed as
@@ -186,8 +234,9 @@ Forelock contains no code that attacks or breaks any cryptographic scheme.
 
 ## Still out of scope (as of Phase 2)
 
-Network anchors that need third-party services (OpenTimestamps, Bitcoin
-headers; only a design sketch exists), authentication and rate limiting on the log
+Verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
+attestations are confirmed only against data the verifier supplies), calling
+`anchor.OTS` from the log server, authentication and rate limiting on the log
 and witness servers, multi-process locking of a log or witness directory,
 key rotation and revocation, witness discovery, and independent security audit.
 

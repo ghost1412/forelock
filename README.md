@@ -225,8 +225,36 @@ is `action/anchor.sh`, which runs outside GitHub too.
 
 appends the log's latest signed checkpoint (and cosignatures) to a git-tracked file
 that a workflow can commit, so the operator cannot later show a different tree for
-the same size. See [docs/external-anchoring.md](docs/external-anchoring.md), which
-also sketches how OpenTimestamps could be added (not implemented).
+the same size. See [docs/external-anchoring.md](docs/external-anchoring.md).
+
+## OpenTimestamps: a time bound that does not rely on the log operator
+
+A single operator's clock is the weak point of any log. `forelock ots` stamps the
+SHA-256 of each checkpoint in the Bitcoin chain through
+[OpenTimestamps](https://opentimestamps.org/) calendar servers, so a verifier can get
+a **checkpoint existed no later than this Bitcoin block** bound that needs neither
+the operator nor the witnesses. OpenTimestamps and its calendars are third-party
+services; Bitcoin is never trusted implicitly: you confirm a block with a header from
+your own node, or opt in to a block explorer, which adds trust in that service.
+
+```sh
+./forelock ots stamp --calendar CALENDAR_URL             # latest checkpoint of ./forelock-log -> ots-anchors/<digest>.ots (pending)
+./forelock ots upgrade ots-anchors --calendar CALENDAR_URL   # hours later: replace pending attestations with Bitcoin ones
+./forelock ots verify ots-anchors/<digest>.ots --checkpoint contract.txt.qproof --pubkey forelock-log/log.pub
+# ... "not independently checked against Bitcoin": no time claimed yet
+./forelock verify contract.txt contract.txt.qproof --pubkey forelock-log/log.pub \
+    --ots ots-anchors/<digest>.ots --block-header-file block.hdr
+# ... "checkpoint existed no later than <block time>" only if the header matches
+```
+
+Without `--calendar`, `stamp` uses the public aggregators of the OpenTimestamps
+reference client. **Those were not reachable from the environment this was built in,
+so the commands above have only been run against a fake local calendar**:
+`examples/demo-ots.sh` does exactly that, with an invented "block", and is not
+evidence of anything. Details, the trust model, what an attestation does and does not
+prove, and the quantum caveat (Bitcoin's own signatures are ECDSA; the timestamp
+rests on its proof-of-work hash chain) are in
+[docs/external-anchoring.md](docs/external-anchoring.md).
 
 ## Documentation
 
@@ -240,7 +268,7 @@ also sketches how OpenTimestamps could be added (not implemented).
 * [docs/canary.md](docs/canary.md): signals, aggregation rules, the signed feed and
   the dashboard.
 * [docs/external-anchoring.md](docs/external-anchoring.md): the `Anchorer`
-  interface, the git checkpoint feed and notes on OpenTimestamps.
+  interface, the git checkpoint feed and OpenTimestamps (`forelock ots`).
 * [docs/launch-checklist.md](docs/launch-checklist.md): a draft checklist for a
   public launch (nothing is posted anywhere).
 
@@ -248,8 +276,8 @@ also sketches how OpenTimestamps could be added (not implemented).
 
 The core is a Go library: `pkg/hashing`, `pkg/merkle` (RFC 6962 tree, inclusion
 and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof`,
-`pkg/anchor` (including the `Anchorer` interface and the git feed),
-`pkg/witness` and `pkg/canary`. The module path is a placeholder: `github.com/ghost1412/forelock`.
+`pkg/anchor` (including the `Anchorer` interface, the git feed and the OpenTimestamps anchorer),
+`pkg/ots` (the `.ots` format and calendar protocol), `pkg/witness` and `pkg/canary`. The module path is a placeholder: `github.com/ghost1412/forelock`.
 
 ## Roadmap
 
@@ -270,8 +298,8 @@ Phase 2 status, piece by piece:
   format version 2, `verify --witness-key/--quorum`, `anchor --wait-witnesses`
   (tested, including a log with three witnesses and a split-view attempt)
 - [x] External anchoring: an `Anchorer` interface and a git-tracked checkpoint feed
-  (`forelock feed`). Network anchors such as OpenTimestamps are **not** built; there
-  is only a design note
+  (`forelock feed`), plus an OpenTimestamps anchorer (`forelock ots`, tested against
+  a fake calendar only; no real calendar has been reached yet)
 - [x] Canary: signals schema, aggregate level, signed feed, `forelock canary`,
   static dashboard in `web/canary/`
 - [x] Written, **not yet run on GitHub**: the composite action (its script is

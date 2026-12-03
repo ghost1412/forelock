@@ -529,3 +529,27 @@ by the trusted log key, the origin never changes, and tree sizes and timestamps
 never decrease; two lines for the same size must carry the same root (a
 different root would be proof that the log equivocated). See
 [external-anchoring.md](external-anchoring.md).
+
+## 13. OpenTimestamps sidecar
+
+`forelock ots stamp` timestamps a checkpoint with [OpenTimestamps](https://opentimestamps.org/)
+and stores the receipt next to it; the `.qproof` format is unchanged (old verifiers
+ignore the sidecar).
+
+* **Stamped value:** the SHA-256 of the checkpoint canonical form of section 4
+  (the bytes that are signed, including the final newline). The signature is not
+  part of it.
+* **File name:** `<that digest in lowercase hex>.ots`, conventionally in `ots-anchors/`.
+* **File content:** a standard OpenTimestamps detached timestamp file, version 1
+  (header magic `00 4f 70 65 6e 54 69 6d 65 73 74 61 6d 70 73 00 00 50 72 6f 6f 66 00 bf 89 e2 e8 84 e8 92 94`,
+  then the version `01`, the file hash operation `08` (SHA-256), the 32-byte digest and the
+  timestamp tree). Forelock writes the append / prepend / sha256 operations that
+  calendars use, a pending attestation (tag `83 df e3 0d 2e f9 0c 8e`, payload: the
+  calendar URL) and, once upgraded, a Bitcoin attestation (tag `05 88 96 0d 73 d7 19 01`,
+  payload: the block height as a varint). Any OpenTimestamps client can read the file.
+* **Blinding:** the commitment sent to a calendar is SHA-256(digest || nonce) with a
+  random 16-byte nonce that is part of the tree (`append <nonce>`, `sha256`).
+* **Verification:** evaluate the tree from the digest. At a Bitcoin attestation the
+  resulting 32 bytes must equal the merkle root of the header of block `height`, in
+  the byte order of the 80-byte header (the reverse of the hex that explorers and
+  `bitcoin-cli` print). The block's time is the header's `nTime`.
