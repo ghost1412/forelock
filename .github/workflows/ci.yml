@@ -27,3 +27,20 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test -race ./...
+      - name: build
+        run: go build -o forelock ./cmd/forelock
+      - name: demos
+        run: |
+          examples/demo.sh ./forelock
+          examples/demo-witnesses.sh ./forelock
+      - name: action script smoke test
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          ./forelock log init --dir "$work/log" > /dev/null
+          mkdir "$work/dist"
+          echo release > "$work/dist/artifact.txt"
+          FORELOCK_BIN=./forelock RUNNER_TEMP="$work/tmp" PROOF_DIR="$work/proofs" \
+            INPUT_PATHS="$work/dist/**" INPUT_LOG_DIR="$work/log" INPUT_PUBKEY="$work/log/log.pub" \
+            bash action/anchor.sh
+          test -n "$(find "$work/proofs" -name '*.qproof')"

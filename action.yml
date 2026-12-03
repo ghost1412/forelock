@@ -1,0 +1,103 @@
+name: Forelock Anchor
+description: >-
+  Anchor files (or git commits) in a post-quantum signed transparency log,
+  verify each proof offline, and upload the .qproof files as a workflow artifact.
+author: Forelock contributors
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  paths:
+    description: >-
+      Files to anchor: glob patterns, one per line (commas also work). `**`
+      is supported. Example: "dist/**" or "release/*.tar.gz". Directories and
+      existing .qproof files are skipped. Either `paths` or `git-range` is required.
+    required: false
+    default: ""
+  git-range:
+    description: >-
+      Also (or instead) anchor every commit in this `git rev-list` range, for
+      example "origin/main..HEAD". Needs a checkout with enough history
+      (fetch-depth: 0).
+    required: false
+    default: ""
+  server:
+    description: URL of the log server (forelock log serve). Required unless `log-dir` is given.
+    required: false
+    default: ""
+  log-dir:
+    description: >-
+      Directory of a local log to anchor into instead of a server. Only for logs
+      that live on the runner; the private key must be there.
+    required: false
+    default: ""
+  pubkey:
+    description: >-
+      The log's public key: a path to a log.pub file, or the inline PEM text.
+      Required. Every anchor and verify is pinned to it, so a log that signs
+      with any other key fails the step.
+    required: true
+  witness-keys:
+    description: >-
+      Trusted witness public keys: paths (one per line) or inline PEM blocks.
+      Used together with `quorum`.
+    required: false
+    default: ""
+  quorum:
+    description: >-
+      Require at least this many distinct trusted witnesses to have cosigned each
+      checkpoint (0 disables). Needs `server` and `witness-keys`; the action waits
+      for the cosignatures before writing proofs.
+    required: false
+    default: "0"
+  upload-proofs:
+    description: Upload the .qproof files as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded artifact.
+    required: false
+    default: forelock-proofs
+  version:
+    description: >-
+      Which forelock to use: "source" builds it from this action's own source
+      with the Go toolchain (default), or a release tag such as "v0.2.0" downloads
+      the release binary and checks it against the release's SHA256SUMS.
+    required: false
+    default: source
+
+outputs:
+  proof-dir:
+    description: Directory holding the written .qproof files.
+    value: ${{ steps.anchor.outputs.proof-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      if: inputs.version == 'source'
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - name: Anchor and verify
+      id: anchor
+      shell: bash
+      env:
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_GIT_RANGE: ${{ inputs.git-range }}
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_LOG_DIR: ${{ inputs.log-dir }}
+        INPUT_PUBKEY: ${{ inputs.pubkey }}
+        INPUT_WITNESS_KEYS: ${{ inputs.witness-keys }}
+        INPUT_QUORUM: ${{ inputs.quorum }}
+        INPUT_VERSION: ${{ inputs.version }}
+        FORELOCK_REPO: ${{ github.action_repository }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/action/anchor.sh"
+    - uses: actions/upload-artifact@v4
+      if: ${{ always() && inputs.upload-proofs == 'true' && steps.anchor.outputs.proof-dir != '' }}
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.anchor.outputs.proof-dir }}
+        if-no-files-found: warn

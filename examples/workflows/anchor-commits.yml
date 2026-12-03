@@ -1,0 +1,49 @@
+# Example: anchor every commit pushed to main, including its GPG, SSH or X.509
+# signature (Forelock hashes the raw commit object, signature header
+# included), so that the commit is provably older than Q-Day even if the
+# signing algorithm is broken later.
+#
+# Forelock records the commit as it is; it does not check the signature. If you
+# only want signed commits anchored, enforce that in your branch protection (or
+# run `git verify-commit` in an earlier step).
+#
+# Copy to .github/workflows/. Replace "ghost1412/forelock@v1" with the
+# repository and a tag (or full commit SHA) you trust, and set the repository
+# variables FORELOCK_LOG_URL and FORELOCK_LOG_PUBKEY (inline PEM).
+name: anchor-commits
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  anchor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the action needs the commits it anchors
+
+      - name: Work out the commit range
+        id: range
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          # First push of a branch: BEFORE is all zeros, so anchor all history once.
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "range=$SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "range=$BEFORE..$SHA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Anchor and verify commits
+        uses: ghost1412/forelock@v1
+        with:
+          git-range: ${{ steps.range.outputs.range }}
+          server: ${{ vars.FORELOCK_LOG_URL }}
+          pubkey: ${{ vars.FORELOCK_LOG_PUBKEY }}
+          artifact-name: forelock-commit-proofs

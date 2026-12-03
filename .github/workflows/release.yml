@@ -1,0 +1,40 @@
+name: release
+
+# Builds forelock for linux, darwin and windows (amd64, arm64) when a tag
+# v* is pushed, and attaches the binaries and SHA-256 checksums to the
+# GitHub release. Only official actions/* actions are used.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: |
+          go vet ./...
+          go test -race ./...
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/build-release.sh "$TAG" dist
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes
+          fi

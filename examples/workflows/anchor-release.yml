@@ -1,0 +1,46 @@
+# Example: anchor every release artifact in a Forelock log, verify the proofs,
+# and attach them to the GitHub release next to the artifacts.
+#
+# Copy to .github/workflows/ in your repository. Replace "ghost1412/forelock@v1"
+# with the repository and a tag (or full commit SHA) you trust, and set the
+# repository variables FORELOCK_LOG_URL and FORELOCK_LOG_PUBKEY (the log's
+# public key, as inline PEM) and, if you use witnesses, FORELOCK_WITNESS_KEYS.
+name: anchor-release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write # to attach the proofs to the release
+
+jobs:
+  anchor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release artifacts
+        run: |
+          mkdir -p dist
+          # Replace with your real build. Anything in dist/ gets anchored.
+          git archive --format=tar.gz -o "dist/source-${{ github.event.release.tag_name }}.tar.gz" HEAD
+
+      - name: Anchor and verify
+        id: forelock
+        uses: ghost1412/forelock@v1
+        with:
+          paths: dist/**
+          server: ${{ vars.FORELOCK_LOG_URL }}
+          pubkey: ${{ vars.FORELOCK_LOG_PUBKEY }}
+          # Optional: require two independent witnesses to have cosigned.
+          # witness-keys: ${{ vars.FORELOCK_WITNESS_KEYS }}
+          # quorum: 2
+
+      - name: Attach proofs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          PROOF_DIR: ${{ steps.forelock.outputs.proof-dir }}
+        run: |
+          find "$PROOF_DIR" -name '*.qproof' -print0 | xargs -0 gh release upload "$TAG" --clobber

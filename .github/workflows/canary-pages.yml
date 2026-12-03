@@ -1,0 +1,98 @@
+name: canary-pages
+
+# Builds the signed canary feed and deploys the dashboard (web/canary/) with
+# the feed to GitHub Pages. The signing key comes from the repository secret
+# CANARY_SIGNING_KEY (the contents of canary.key from `forelock canary
+# keygen`). If the secret is absent the feed is not built and nothing is
+# deployed; the job says so and succeeds. No key is ever committed.
+#
+# Pull requests only validate signals/signals.json.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "signals/**"
+      - "web/canary/**"
+  pull_request:
+    paths:
+      - "signals/**"
+      - "web/canary/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Validate signals
+        run: go run ./cmd/forelock canary status --file signals/signals.json
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check for the signing key
+        id: key
+        env:
+          CANARY_SIGNING_KEY: ${{ secrets.CANARY_SIGNING_KEY }}
+        run: |
+          if [ -z "$CANARY_SIGNING_KEY" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Canary feed not published::The repository secret CANARY_SIGNING_KEY is not set, so no signed feed was built and nothing was deployed. Create a key with 'forelock canary keygen' and store canary.key in that secret."
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the signed feed and the site
+        if: steps.key.outputs.present == 'true'
+        env:
+          CANARY_SIGNING_KEY: ${{ secrets.CANARY_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          go build -trimpath -o "$RUNNER_TEMP/forelock" ./cmd/forelock
+          umask 077
+          keyfile="$RUNNER_TEMP/canary.key"
+          printf '%s\n' "$CANARY_SIGNING_KEY" > "$keyfile"
+          mkdir -p _site
+          cp web/canary/index.html web/canary/style.css web/canary/app.js _site/
+          cp signals/signals.json _site/signals.json
+          "$RUNNER_TEMP/forelock" canary pubkey --key "$keyfile" > _site/canary.pub
+          "$RUNNER_TEMP/forelock" canary sign --key "$keyfile" --file signals/signals.json --out _site/feed.json
+          # Prove the feed verifies under the published key before deploying it.
+          "$RUNNER_TEMP/forelock" canary verify _site/feed.json --pubkey _site/canary.pub
+          rm -f "$keyfile"
+
+      - uses: actions/configure-pages@v5
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.key.outputs.present == 'true'
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.key.outputs.present == 'true'
+        uses: actions/deploy-pages@v4
