@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/ghost1412/forelock/pkg/anchor"
 	"github.com/ghost1412/forelock/pkg/log"
@@ -25,9 +26,18 @@ func (c *cli) anchorCmd(args []string) error {
 	data := fs.String("data", "", "data file the detached signature covers")
 	gitRange := fs.String("git", "", "anchor every commit in this git rev-list range")
 	repo := fs.String("repo", ".", "git repository for --git")
+	waitWitnesses := fs.Bool("wait-witnesses", false, "fetch witness cosignatures from the log into the proof (needs --server)")
+	minWitnesses := fs.Int("min-witnesses", 1, "with --wait-witnesses: cosignatures from this many distinct witnesses to wait for")
+	witnessTimeout := fs.Duration("witness-timeout", 30*time.Second, "with --wait-witnesses: how long to wait")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
+	}
+	if *waitWitnesses && *serverURL == "" {
+		return usageErrorf("--wait-witnesses needs --server: cosignatures are collected by a log served with `forelock log serve --witness URL`")
+	}
+	if *minWitnesses < 1 {
+		return usageErrorf("--min-witnesses must be at least 1")
 	}
 
 	if *serverURL != "" && *dir != "" {
@@ -85,9 +95,13 @@ func (c *cli) anchorCmd(args []string) error {
 		}
 	}
 
-	var submitter anchor.Submitter
+	var (
+		submitter anchor.Submitter
+		client    *anchor.Client
+	)
 	if *serverURL != "" {
-		submitter = &anchor.Client{BaseURL: *serverURL}
+		client = &anchor.Client{BaseURL: *serverURL}
+		submitter = client
 	} else {
 		d := *dir
 		if d == "" {
@@ -105,6 +119,15 @@ func (c *cli) anchorCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Witnesses are best effort: if they do not answer in time the plain
+	// proof is still written (the entry is in the log already) and the
+	// command fails so that scripts notice.
+	var waitErr error
+	if *waitWitnesses {
+		waitErr = anchor.WaitWitnesses(c.ctx, client, bundles, anchor.WitnessOptions{
+			MinWitnesses: *minWitnesses, Timeout: *witnessTimeout, TrustedKey: trusted,
+		})
+	}
 	if *gitRange != "" {
 		if err := os.MkdirAll(*outDir, 0o755); err != nil {
 			return err
@@ -117,6 +140,13 @@ func (c *cli) anchorCmd(args []string) error {
 	}
 
 	c.reportAnchored(entries, bundles, paths, *gitRange != "", trusted != nil)
+	if waitErr != nil {
+		return fmt.Errorf("proof(s) written WITHOUT the requested witness cosignatures: %w", waitErr)
+	}
+	if *waitWitnesses {
+		fmt.Fprintf(c.out, "  witnesses: cosignatures from at least %d witness(es) included (proof version 2).\n", *minWitnesses)
+		fmt.Fprintf(c.out, "  They are checked at verification time: forelock verify ... --witness-key w.pub --quorum K\n")
+	}
 	return nil
 }
 

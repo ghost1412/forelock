@@ -22,15 +22,30 @@ const usageText = `forelock - prove your files, signatures and commits existed b
 Usage:
   forelock log init   [--dir DIR] [--origin NAME]       create a new log and its ML-DSA-65 key
   forelock log serve  [--dir DIR] [--addr ADDR]         serve the log over HTTP
+                      [--witness URL ...]               ... and collect witness cosignatures
   forelock log verify [--dir DIR]                       audit a log's entries and checkpoints
+
+  forelock witness init   --log-pubkey FILE [--dir DIR] create a witness (ML-DSA-65 key) for one log
+  forelock witness serve  [--dir DIR] [--addr ADDR]     serve POST /v1/cosign and GET /v1/state
+  forelock witness status [--dir DIR]                   show the witness key and last cosigned checkpoint
 
   forelock anchor FILE [--dir DIR | --server URL]       anchor a file, write FILE.qproof
   forelock anchor --sig SIG --data FILE [...]           anchor a detached signature with the data it signs
   forelock anchor --git REV-RANGE [--repo PATH] [...]   anchor git commits, one proof per commit
+  forelock anchor ... --server URL --wait-witnesses     also put witness cosignatures into the proof
 
   forelock verify FILE FILE.qproof [--pubkey log.pub]   verify a file proof, fully offline
   forelock verify --sig SIG --data FILE PROOF [...]     verify a detached-signature proof
   forelock verify --git REV PROOF [--repo PATH] [...]   verify a git commit proof
+  forelock verify ... --witness-key FILE ... --quorum K require K trusted witnesses to have cosigned
+
+  forelock feed append --server URL --pubkey FILE       append the log's latest checkpoint to checkpoints-feed/
+  forelock feed verify FILE --pubkey FILE               audit a checkpoint feed file
+
+  forelock canary status [--file signals/signals.json]  show the canary level and signals
+  forelock canary keygen [--out-dir DIR]                create a feed signing key (ML-DSA-65)
+  forelock canary sign --key FILE [--out feed.json]     sign the signals into a feed
+  forelock canary verify feed.json --pubkey FILE        verify a signed feed
 
   forelock version
 
@@ -95,6 +110,12 @@ func (c *cli) dispatch(args []string) error {
 		return c.anchorCmd(args[1:])
 	case "verify":
 		return c.verifyCmd(args[1:])
+	case "witness":
+		return c.witnessCmd(args[1:])
+	case "feed":
+		return c.feedCmd(args[1:])
+	case "canary":
+		return c.canaryCmd(args[1:])
 	case "version", "--version":
 		fmt.Fprintln(c.out, "forelock", version)
 		return nil
@@ -133,3 +154,9 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 		args = args[1:]
 	}
 }
+
+// multiFlag is a repeatable string flag.
+type multiFlag []string
+
+func (m *multiFlag) String() string     { return fmt.Sprint(*m) }
+func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }

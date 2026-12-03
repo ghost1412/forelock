@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/ghost1412/forelock/internal/cosigner"
 	"github.com/ghost1412/forelock/internal/server"
 	"github.com/ghost1412/forelock/pkg/log"
 )
@@ -62,6 +64,9 @@ func (c *cli) logServe(args []string) error {
 	fs := c.newFlagSet("log serve")
 	dir := fs.String("dir", defaultDir, "log directory")
 	addr := fs.String("addr", "127.0.0.1:8080", "address to listen on")
+	var witnesses multiFlag
+	fs.Var(&witnesses, "witness", "URL of a witness to request cosignatures from (repeatable)")
+	interval := fs.Duration("witness-interval", cosigner.DefaultInterval, "how often failed or pending witness requests are retried")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -74,19 +79,49 @@ func (c *cli) logServe(args []string) error {
 		return err
 	}
 	defer l.Close()
-	ln, err := net.Listen("tcp", *addr)
+	logger := slog.New(slog.NewTextHandler(c.err, nil))
+
+	var opts []server.Option
+	runCtx, stopCosigner := context.WithCancel(c.ctx)
+	defer stopCosigner()
+	cosDone := make(chan struct{})
+	close0 := func() {}
+	if _, statErr := os.Stat(filepath.Join(*dir, cosigner.FileCosignatures)); len(witnesses) > 0 || statErr == nil {
+		cos, err := cosigner.New(l, *dir, witnesses, cosigner.Options{Interval: *interval, Logger: logger})
+		if err != nil {
+			return err
+		}
+		close0 = func() { stopCosigner(); <-cosDone; cos.Close() }
+		go func() { defer close(cosDone); cos.Run(runCtx) }()
+		cos.Notify()
+		opts = append(opts, server.WithCosigner(cos))
+	} else {
+		close(cosDone)
+	}
+	defer close0()
+
+	banner := fmt.Sprintf("log %q (key %s)", l.Origin(), l.KeyInfo().Fingerprint)
+	if len(witnesses) > 0 {
+		banner += fmt.Sprintf(" with %d witness(es)", len(witnesses))
+	}
+	return c.serveHTTP(server.New(l, logger, opts...), *addr, banner)
+}
+
+// serveHTTP serves h on addr until the command's context is cancelled.
+func (c *cli) serveHTTP(h http.Handler, addr, what string) error {
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           server.New(l, slog.New(slog.NewTextHandler(c.err, nil))),
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    16 << 10,
 	}
-	fmt.Fprintf(c.out, "Serving log %q (key %s) on http://%s\n", l.Origin(), l.KeyInfo().Fingerprint, ln.Addr())
+	fmt.Fprintf(c.out, "Serving %s on http://%s\n", what, ln.Addr())
 
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()

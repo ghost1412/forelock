@@ -17,9 +17,18 @@ func (c *cli) verifyCmd(args []string) error {
 	data := fs.String("data", "", "data file the detached signature covers")
 	rev := fs.String("git", "", "verify a proof for this git commit (revision)")
 	repo := fs.String("repo", ".", "git repository for --git")
+	var witnessKeys multiFlag
+	fs.Var(&witnessKeys, "witness-key", "trusted witness public key file (repeatable); use with --quorum")
+	quorum := fs.Int("quorum", 0, "require at least K distinct trusted witnesses to have cosigned the checkpoint")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
+	}
+	if *quorum < 0 {
+		return usageErrorf("--quorum must not be negative")
+	}
+	if (len(witnessKeys) > 0) != (*quorum > 0) {
+		return usageErrorf("--witness-key and --quorum go together: give the trusted witness keys and how many of them must have cosigned (e.g. --witness-key w1.pub --witness-key w2.pub --quorum 2)")
 	}
 
 	var (
@@ -63,6 +72,14 @@ func (c *cli) verifyCmd(args []string) error {
 			return fmt.Errorf("reading --pubkey: %w", err)
 		}
 	}
+	opts.Quorum = *quorum
+	for _, path := range witnessKeys {
+		pk, err := pqsig.ReadPublicKeyFile(path)
+		if err != nil {
+			return fmt.Errorf("reading --witness-key %s: %w", path, err)
+		}
+		opts.WitnessKeys = append(opts.WitnessKeys, pk)
+	}
 	bundle, err := proof.ReadFile(proofPath)
 	if err != nil {
 		return c.verifyFailed(err)
@@ -71,7 +88,7 @@ func (c *cli) verifyCmd(args []string) error {
 	if err != nil {
 		return c.verifyFailed(err)
 	}
-	c.reportVerified(subject, res, *pubkey)
+	c.reportVerified(subject, res, *pubkey, len(bundle.Cosignatures))
 	return nil
 }
 
@@ -83,13 +100,18 @@ func (c *cli) verifyFailed(err error) error {
 		fmt.Fprintln(c.err, "  The file (or signature, or commit) you supplied is not the one this proof was issued for.")
 	case errors.Is(err, proof.ErrInclusion), errors.Is(err, proof.ErrSignature):
 		fmt.Fprintln(c.err, "  The proof file has been altered or corrupted, or was not produced by a genuine log.")
+	case errors.Is(err, proof.ErrQuorum):
+		fmt.Fprintln(c.err, "  NOT WITNESSED to the required degree: the log's checkpoint is not backed by enough trusted witnesses.")
+		fmt.Fprintln(c.err, "  Without independent witnesses the log operator alone vouches for the time. Do not rely on this proof's date.")
+	case errors.Is(err, proof.ErrQuorumConfig):
+		fmt.Fprintln(c.err, "  The quorum cannot be reached with the witness keys given; check --witness-key and --quorum.")
 	case errors.Is(err, proof.ErrKeyMismatch):
 		fmt.Fprintln(c.err, "  The proof was issued by a different log than the one whose key you pinned.")
 	}
 	return &exitError{code: 1}
 }
 
-func (c *cli) reportVerified(subject string, res *proof.Result, pubkeyPath string) {
+func (c *cli) reportVerified(subject string, res *proof.Result, pubkeyPath string, cosignatures int) {
 	e := res.Entry
 	fmt.Fprintf(c.out, "VALID: %s is covered by this proof\n", subject)
 	fmt.Fprintf(c.out, "  type:        %s, %d bytes\n", e.Type, e.Size)
@@ -105,9 +127,27 @@ func (c *cli) reportVerified(subject string, res *proof.Result, pubkeyPath strin
 	fmt.Fprintf(c.out, "  recorded no later than: %s (log checkpoint time)\n", res.Checkpoint.Timestamp.UTC().Format(time.RFC3339))
 	if res.KeyTrusted {
 		fmt.Fprintf(c.out, "  log key:     %s (matches %s)\n", res.Fingerprint, pubkeyPath)
+	} else {
+		fmt.Fprintf(c.out, "  log key:     %s (NOT PINNED)\n", res.Fingerprint)
+	}
+	if res.WitnessQuorum > 0 {
+		fmt.Fprintf(c.out, "  witnesses:   WITNESSED: %d trusted witness(es) cosigned (quorum %d met)\n", len(res.Witnesses), res.WitnessQuorum)
+		for _, w := range res.Witnesses {
+			fmt.Fprintf(c.out, "               %s observed it at %s\n", w.Witness[:16], w.Timestamp.UTC().Format(time.RFC3339))
+		}
+		fmt.Fprintf(c.out, "  witnessed no later than: %s (the time by which %d independent witness(es) had seen this checkpoint)\n",
+			res.WitnessedBy.UTC().Format(time.RFC3339), res.WitnessQuorum)
+		for _, n := range res.WitnessNotes {
+			fmt.Fprintf(c.out, "               ignored: %s\n", n)
+		}
+	} else if cosignatures > 0 {
+		fmt.Fprintf(c.out, "  witnesses:   NOT WITNESSED: witnesses not required (%d cosignature(s) in the proof were not checked: pass --witness-key and --quorum)\n", cosignatures)
+	} else {
+		fmt.Fprintf(c.out, "  witnesses:   NOT WITNESSED: witnesses not required (the proof carries no cosignatures; only the log operator vouches for the time)\n")
+	}
+	if res.KeyTrusted {
 		return
 	}
-	fmt.Fprintf(c.out, "  log key:     %s (NOT PINNED)\n", res.Fingerprint)
 	fmt.Fprintln(c.err, "")
 	fmt.Fprintln(c.err, "WARNING: the log's public key was NOT independently verified.")
 	fmt.Fprintln(c.err, "  This proof was checked only against the public key embedded in the .qproof file.")

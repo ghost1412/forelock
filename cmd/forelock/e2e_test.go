@@ -175,7 +175,7 @@ func TestEndToEndFile(t *testing.T) {
 			c["signature"] = flipFirst(c["signature"].(string))
 		},
 		"fingerprint": func(m map[string]any) { sub(m, "log_key")["fingerprint"] = strings.Repeat("0", 64) },
-		"version":     func(m map[string]any) { m["version"] = float64(2) },
+		"version":     func(m map[string]any) { m["version"] = float64(3) },
 		"extra field": func(m map[string]any) { m["extra"] = true },
 	}
 	for name, f := range tamper {
