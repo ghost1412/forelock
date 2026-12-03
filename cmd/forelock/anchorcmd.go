@@ -20,6 +20,8 @@ func (c *cli) anchorCmd(args []string) error {
 	out := fs.String("out", "", "proof output path (default: <file>.qproof, or <sig>.qproof)")
 	outDir := fs.String("out-dir", "qproofs", "directory for per-commit proofs with --git")
 	pubkey := fs.String("pubkey", "", "pin the log's public key: fail unless the log signs with it")
+	pubkeySLH := fs.String("pubkey-slh", "", "pin the log's SLH-DSA public key (for a dual-signing log)")
+	requireBoth := fs.Bool("require-both", false, "fail unless the log signs with both ML-DSA-65 and SLH-DSA, both pinned (needs --pubkey and --pubkey-slh)")
 	noEmbed := fs.Bool("no-embed-key", false, "do not embed the log public key in the proof")
 	force := fs.Bool("force", false, "overwrite existing proof files")
 	sig := fs.String("sig", "", "detached signature file to anchor (use with --data)")
@@ -40,6 +42,9 @@ func (c *cli) anchorCmd(args []string) error {
 		return usageErrorf("--min-witnesses must be at least 1")
 	}
 
+	if *requireBoth && (*pubkey == "" || *pubkeySLH == "") {
+		return usageErrorf("--require-both needs both --pubkey and --pubkey-slh")
+	}
 	if *serverURL != "" && *dir != "" {
 		return usageErrorf("--dir and --server are mutually exclusive")
 	}
@@ -95,6 +100,13 @@ func (c *cli) anchorCmd(args []string) error {
 		}
 	}
 
+	var trustedSLH *pqsig.SLHPublicKey
+	if *pubkeySLH != "" {
+		if trustedSLH, err = pqsig.ReadSLHPublicKeyFile(*pubkeySLH); err != nil {
+			return fmt.Errorf("reading --pubkey-slh: %w", err)
+		}
+	}
+
 	var (
 		submitter anchor.Submitter
 		client    *anchor.Client
@@ -115,7 +127,9 @@ func (c *cli) anchorCmd(args []string) error {
 		submitter = anchor.LocalSubmitter{Log: l}
 	}
 
-	bundles, err := anchor.Anchor(c.ctx, submitter, entries, anchor.Options{TrustedKey: trusted, EmbedKey: !*noEmbed})
+	bundles, err := anchor.Anchor(c.ctx, submitter, entries, anchor.Options{
+		TrustedKey: trusted, TrustedSLHKey: trustedSLH, RequireBoth: *requireBoth, EmbedKey: !*noEmbed,
+	})
 	if err != nil {
 		return err
 	}
@@ -125,7 +139,7 @@ func (c *cli) anchorCmd(args []string) error {
 	var waitErr error
 	if *waitWitnesses {
 		waitErr = anchor.WaitWitnesses(c.ctx, client, bundles, anchor.WitnessOptions{
-			MinWitnesses: *minWitnesses, Timeout: *witnessTimeout, TrustedKey: trusted,
+			MinWitnesses: *minWitnesses, Timeout: *witnessTimeout, TrustedKey: trusted, TrustedSLHKey: trustedSLH,
 		})
 	}
 	if *gitRange != "" {
@@ -139,12 +153,12 @@ func (c *cli) anchorCmd(args []string) error {
 		}
 	}
 
-	c.reportAnchored(entries, bundles, paths, *gitRange != "", trusted != nil)
+	c.reportAnchored(entries, bundles, paths, *gitRange != "", trusted != nil, trustedSLH != nil)
 	if waitErr != nil {
 		return fmt.Errorf("proof(s) written WITHOUT the requested witness cosignatures: %w", waitErr)
 	}
 	if *waitWitnesses {
-		fmt.Fprintf(c.out, "  witnesses: cosignatures from at least %d witness(es) included (proof version 2).\n", *minWitnesses)
+		fmt.Fprintf(c.out, "  witnesses: cosignatures from at least %d witness(es) included (proof version %d).\n", *minWitnesses, bundles[0].Version)
 		fmt.Fprintf(c.out, "  They are checked at verification time: forelock verify ... --witness-key w.pub --quorum K\n")
 	}
 	return nil
@@ -157,7 +171,7 @@ func pick(override, fallback string) string {
 	return fallback
 }
 
-func (c *cli) reportAnchored(entries []log.Entry, bundles []*proof.Bundle, paths []string, isGit, pinned bool) {
+func (c *cli) reportAnchored(entries []log.Entry, bundles []*proof.Bundle, paths []string, isGit, pinned, pinnedSLH bool) {
 	last := bundles[len(bundles)-1]
 	cp := last.Checkpoint
 	if isGit {
@@ -186,6 +200,14 @@ func (c *cli) reportAnchored(entries []log.Entry, bundles []*proof.Bundle, paths
 	}
 	fmt.Fprintf(c.out, "  log entry #%d, checkpoint of size %d signed %s\n", last.LeafIndex, cp.TreeSize, cp.Timestamp.UTC().Format("2006-01-02T15:04:05Z"))
 	fmt.Fprintf(c.out, "  log key fingerprint: %s\n", last.LogKey.Fingerprint)
+	if last.SLHLogKey != nil {
+		fmt.Fprintf(c.out, "  SLH-DSA key fingerprint: %s (checkpoint is dual-signed, proof version %d)\n", last.SLHLogKey.Fingerprint, last.Version)
+		if !pinnedSLH {
+			fmt.Fprintf(c.out, "Note: the SLH-DSA key was not pinned. Pass --pubkey-slh slh.pub to make anchoring fail if the log uses any other key.\n")
+		}
+	} else if pinnedSLH {
+		fmt.Fprintf(c.out, "Note: --pubkey-slh was given but the log's checkpoint is single-signed (no SLH-DSA signature); use --require-both to make that an error.\n")
+	}
 	if !pinned {
 		fmt.Fprintf(c.out, "Note: the log key was not pinned. Pass --pubkey log.pub to make anchoring fail if the log uses any other key.\n")
 	}

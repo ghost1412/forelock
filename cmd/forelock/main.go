@@ -21,6 +21,8 @@ const usageText = `forelock - prove your files, signatures and commits existed b
 
 Usage:
   forelock log init   [--dir DIR] [--origin NAME]       create a new log and its ML-DSA-65 key
+                      [--dual]                          ... plus an SLH-DSA key: every checkpoint gets both signatures
+  forelock log upgrade --dual [--dir DIR]               add SLH-DSA dual signing to an existing log (history untouched)
   forelock log serve  [--dir DIR] [--addr ADDR]         serve the log over HTTP
                       [--witness URL ...]               ... and collect witness cosignatures
   forelock log verify [--dir DIR]                       audit a log's entries and checkpoints
@@ -38,6 +40,8 @@ Usage:
   forelock verify --sig SIG --data FILE PROOF [...]     verify a detached-signature proof
   forelock verify --git REV PROOF [--repo PATH] [...]   verify a git commit proof
   forelock verify ... --witness-key FILE ... --quorum K require K trusted witnesses to have cosigned
+  forelock verify ... --pubkey-slh FILE [--require-both] check the second (SLH-DSA) signature; --require-both
+                                                        fails unless both signatures verify under pinned keys
 
   forelock feed append --server URL --pubkey FILE       append the log's latest checkpoint to checkpoints-feed/
   forelock feed verify FILE --pubkey FILE               audit a checkpoint feed file

@@ -14,29 +14,33 @@ import (
 	"github.com/ghost1412/forelock/internal/cosigner"
 	"github.com/ghost1412/forelock/internal/server"
 	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 const defaultDir = "forelock-log"
 
 func (c *cli) logCmd(args []string) error {
 	if len(args) == 0 {
-		return usageErrorf("usage: forelock log <init|serve|verify> [flags]")
+		return usageErrorf("usage: forelock log <init|upgrade|serve|verify> [flags]")
 	}
 	switch args[0] {
 	case "init":
 		return c.logInit(args[1:])
+	case "upgrade":
+		return c.logUpgrade(args[1:])
 	case "serve":
 		return c.logServe(args[1:])
 	case "verify":
 		return c.logVerify(args[1:])
 	}
-	return usageErrorf("unknown log command %q (want init, serve or verify)", args[0])
+	return usageErrorf("unknown log command %q (want init, upgrade, serve or verify)", args[0])
 }
 
 func (c *cli) logInit(args []string) error {
 	fs := c.newFlagSet("log init")
 	dir := fs.String("dir", defaultDir, "log directory to create")
 	origin := fs.String("origin", "", "log origin name (default: derived from the key)")
+	dual := fs.Bool("dual", false, "also create an SLH-DSA-SHAKE-128s key and sign every checkpoint with both keys")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -44,7 +48,15 @@ func (c *cli) logInit(args []string) error {
 	if len(pos) != 0 {
 		return usageErrorf("log init takes no arguments")
 	}
-	pk, err := log.Init(*dir, *origin)
+	var (
+		pk    *pqsig.PublicKey
+		slhPK *pqsig.SLHPublicKey
+	)
+	if *dual {
+		pk, slhPK, err = log.InitDual(*dir, *origin)
+	} else {
+		pk, err = log.Init(*dir, *origin)
+	}
 	if err != nil {
 		return err
 	}
@@ -57,6 +69,46 @@ func (c *cli) logInit(args []string) error {
 	fmt.Fprintf(c.out, "  key fingerprint: %s\n", pk.Fingerprint())
 	fmt.Fprintf(c.out, "  public key:      %s   (publish this; verifiers pin it with --pubkey)\n", filepath.Join(*dir, log.FilePub))
 	fmt.Fprintf(c.out, "  private key:     %s   (keep secret and back it up: it signs every checkpoint)\n", filepath.Join(*dir, log.FileKey))
+	if slhPK != nil {
+		c.printSLHKeys(*dir, slhPK)
+	}
+	return nil
+}
+
+func (c *cli) printSLHKeys(dir string, slhPK *pqsig.SLHPublicKey) {
+	fmt.Fprintf(c.out, "  SLH-DSA key fingerprint: %s   (%s)\n", slhPK.Fingerprint(), pqsig.SLHParamSet)
+	fmt.Fprintf(c.out, "  SLH-DSA public key:      %s   (publish this too; verifiers pin it with --pubkey-slh)\n", filepath.Join(dir, log.FileSLHPub))
+	fmt.Fprintf(c.out, "  SLH-DSA private key:     %s   (keep secret and back it up)\n", filepath.Join(dir, log.FileSLHKey))
+}
+
+func (c *cli) logUpgrade(args []string) error {
+	fs := c.newFlagSet("log upgrade")
+	dir := fs.String("dir", defaultDir, "log directory")
+	dual := fs.Bool("dual", false, "upgrade to dual signing (ML-DSA-65 + SLH-DSA-SHAKE-128s); required")
+	pos, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 0 || !*dual {
+		return usageErrorf("usage: forelock log upgrade --dual [--dir DIR]")
+	}
+	before, err := log.Verify(*dir)
+	if err != nil {
+		return fmt.Errorf("refusing to upgrade a log that does not verify: %w", err)
+	}
+	slhPK, err := log.Upgrade(*dir)
+	if err != nil {
+		return err
+	}
+	rep, err := log.Verify(*dir)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "Upgraded the log in %s to dual signing\n", *dir)
+	fmt.Fprintf(c.out, "  history:    %d earlier checkpoint(s) left untouched (ML-DSA-65 only)\n", before.Checkpoints)
+	fmt.Fprintf(c.out, "  new:        every checkpoint from size %d on carries both signatures\n", rep.Latest.TreeSize)
+	fmt.Fprintf(c.out, "  key fingerprint: %s\n", rep.KeyFingerprint)
+	c.printSLHKeys(*dir, slhPK)
 	return nil
 }
 
@@ -101,6 +153,9 @@ func (c *cli) logServe(args []string) error {
 	defer close0()
 
 	banner := fmt.Sprintf("log %q (key %s)", l.Origin(), l.KeyInfo().Fingerprint)
+	if l.Dual() {
+		banner = fmt.Sprintf("log %q (dual-signed: key %s + SLH-DSA key %s)", l.Origin(), l.KeyInfo().Fingerprint, l.KeyInfo().SLHFingerprint)
+	}
 	if len(witnesses) > 0 {
 		banner += fmt.Sprintf(" with %d witness(es)", len(witnesses))
 	}
@@ -161,5 +216,9 @@ func (c *cli) logVerify(args []string) error {
 	fmt.Fprintf(c.out, "  entries:     %d (tree rebuilt from scratch)\n", rep.Entries)
 	fmt.Fprintf(c.out, "  checkpoints: %d, all signed by key %s and consistent with each other\n", rep.Checkpoints, rep.KeyFingerprint)
 	fmt.Fprintf(c.out, "  latest:      size %d, root %s, %s\n", rep.Latest.TreeSize, rep.Latest.RootHash, rep.Latest.Timestamp.UTC().Format(time.RFC3339))
+	if rep.SLHKeyFingerprint != "" {
+		fmt.Fprintf(c.out, "  dual:        %d of %d checkpoints also verified under SLH-DSA key %s (the older ones are ML-DSA-65 only)\n",
+			rep.DualCheckpoints, rep.Checkpoints, rep.SLHKeyFingerprint)
+	}
 	return nil
 }

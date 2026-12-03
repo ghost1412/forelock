@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -264,4 +265,126 @@ func (zeros) Read(p []byte) (int, error) {
 		p[i] = ' '
 	}
 	return len(p), nil
+}
+
+func startDual(t *testing.T) (*httptest.Server, *pqsig.PublicKey, *pqsig.SLHPublicKey) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "log")
+	pk, slh, err := log.InitDual(dir, "server-dual-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := log.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(l, nil))
+	t.Cleanup(func() { srv.Close(); l.Close() })
+	return srv, pk, slh
+}
+
+// TestDualLogOverHTTP runs a dual-signing log behind the real handler: the
+// wire format carries the second key and signature, a client builds version 3
+// proofs that verify with both keys pinned, and the single-key wire format is
+// unchanged.
+func TestDualLogOverHTTP(t *testing.T) {
+	srv, pk, slh := startDual(t)
+
+	// GET /v1/checkpoint carries the SLH-DSA key and a dual-signed checkpoint.
+	resp, body := do(t, "GET", srv.URL+"/v1/checkpoint", "")
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw["slh_key_fingerprint"] != slh.Fingerprint() {
+		t.Errorf("slh_key_fingerprint %v, want %s", raw["slh_key_fingerprint"], slh.Fingerprint())
+	}
+	cpRaw := raw["checkpoint"].(map[string]any)
+	for _, k := range []string{"signature", "slh_signature", "key_binding"} {
+		if _, ok := cpRaw[k]; !ok {
+			t.Errorf("checkpoint JSON has no %q", k)
+		}
+	}
+	var cr log.CheckpointResponse
+	if err := json.Unmarshal(body, &cr); err != nil {
+		t.Fatal(err)
+	}
+	if err := cr.Checkpoint.Verify(pk); err != nil {
+		t.Fatal(err)
+	}
+	if err := cr.Checkpoint.VerifySLH(slh); err != nil {
+		t.Fatal(err)
+	}
+
+	// Anchoring through the client builds version 3 proofs.
+	c := &anchor.Client{BaseURL: srv.URL}
+	entries := []log.Entry{entry("one"), entry("two")}
+	bundles, err := anchor.Anchor(context.Background(), c, entries,
+		anchor.Options{TrustedKey: pk, TrustedSLHKey: slh, RequireBoth: true, EmbedKey: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range bundles {
+		if b.Version != proof.Version3 {
+			t.Fatalf("bundle %d has version %d", i, b.Version)
+		}
+		data, _ := b.Marshal()
+		parsed, err := proof.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := proof.Verify(parsed, proof.ExpectFromEntry(entries[i]),
+			proof.Options{TrustedKey: pk, TrustedSLHKey: slh, RequireBoth: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.SLHVerified || !res.SLHKeyTrusted {
+			t.Errorf("result %+v", res)
+		}
+	}
+
+	// GET /v1/proof/{index} is dual-signed too, and matches the receipt.
+	_, pbody := do(t, "GET", srv.URL+"/v1/proof/1", "")
+	var pr log.Result
+	if err := json.Unmarshal(pbody, &pr); err != nil {
+		t.Fatal(err)
+	}
+	if !pr.Checkpoint.IsDual() || pr.SLHFingerprint != slh.Fingerprint() {
+		t.Error("proof endpoint is not dual")
+	}
+
+	// A client pinned to another SLH-DSA key refuses the server's receipts (the
+	// check anchor.Anchor makes on every receipt, applied to one we already
+	// have, so as not to make the server sign another checkpoint).
+	otherSLH, _ := pqsig.GenerateSLHKey()
+	if _, err := proof.Verify(bundles[0], proof.ExpectFromEntry(entries[0]),
+		proof.Options{TrustedKey: pk, TrustedSLHKey: otherSLH.Public()}); !errors.Is(err, proof.ErrSLHKeyMismatch) {
+		t.Fatalf("receipts under an unexpected SLH-DSA key were accepted: %v", err)
+	}
+	// A client that pins both keys against a single-key log refuses it.
+	single, spk := start(t)
+	sc := &anchor.Client{BaseURL: single.URL}
+	if _, err := anchor.Anchor(context.Background(), sc, entries[:1],
+		anchor.Options{TrustedKey: spk, TrustedSLHKey: slh, RequireBoth: true}); !errors.Is(err, proof.ErrNotDualSigned) {
+		t.Fatalf("single-key log with RequireBoth: %v", err)
+	}
+	// Without RequireBoth a single-key log keeps working exactly as before,
+	// and its wire format has no SLH-DSA fields.
+	if _, err := anchor.Anchor(context.Background(), sc, entries[:1], anchor.Options{TrustedKey: spk}); err != nil {
+		t.Fatal(err)
+	}
+	_, sbody := do(t, "GET", single.URL+"/v1/checkpoint", "")
+	var sraw map[string]any
+	if err := json.Unmarshal(sbody, &sraw); err != nil {
+		t.Fatal(err)
+	}
+	if len(sraw) != 3 { // key_fingerprint, public_key, checkpoint: nothing new
+		t.Errorf("single-key checkpoint response has fields %v", sraw)
+	}
+	if cp := sraw["checkpoint"].(map[string]any); len(cp) != 5 {
+		t.Errorf("single-key checkpoint has fields %v", cp)
+	}
 }
