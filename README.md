@@ -186,8 +186,9 @@ python3 -m http.server -d web/canary 8000     # open http://127.0.0.1:8000
 ```
 
 The level is a documented pure function of the signal statuses (any alert gives
-ALERT; two or more watch give WATCH; any unreviewed signal gives UNREVIEWED; otherwise GREEN). **The shipped signals are
-seed entries that still need maintainer review**; each is marked as such. See
+ALERT; two or more watch give WATCH; any unreviewed signal gives UNREVIEWED; otherwise GREEN). **Seven of the eight shipped
+signals were checked against their sources with AI assistance on 2026-12-03 and
+still need a maintainer's spot-check; the NSA CNSA 2.0 signal is unreviewed**. See
 [docs/canary.md](docs/canary.md) for the schema, the signed format, publishing
 to GitHub Pages and the (research-only) tripwire idea.
 

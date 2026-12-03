@@ -27,7 +27,7 @@ The phases below are built in order. A phase starts only after the previous one 
 - GitHub Action for anchoring releases and commits
 - Pre-built release binaries
 
-The GitHub Action and the release and Pages workflows have not yet run on GitHub, and the canary's seed signals still need maintainer review.
+The GitHub Action and the release and Pages workflows have not yet run on GitHub, and the canary's signals still need a maintainer's spot-check (one is unreviewed).
 
 ### Phase 3: hosted service and SDKs
 - Hosted anchoring API with accounts and API keys

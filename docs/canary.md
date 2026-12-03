@@ -67,17 +67,19 @@ inject a line into the signed form).
 * Raise a status when a credible public source says so, not on rumour. An `alert`
   should always link the source that justifies it.
 
-### The shipped seed data needs review
+### Review state of the shipped signals
 
-The 8 entries in `signals/signals.json` were drafted from general knowledge, with
-authoritative bodies as sources (NIST, NSA CNSA 2.0, the EU roadmap and ENISA,
-the RSA Factoring Challenge page, a research paper on resource estimates, the IACR
-ePrint archive). **None has yet been checked against its source by a
-maintainer**: every entry carries `needs_review: true`, and the drafting
-environment could not open the URLs, so the links themselves are unverified. The
-`last_reviewed` field of the seed entries is empty: no maintainer has reviewed
-them, and the dashboard shows each as an unreviewed draft. A maintainer must go through each entry, correct it and clear
-the flag before the canary is announced.
+The 8 entries in `signals/signals.json` were first drafted from general
+knowledge. On 2026-12-03 seven of them were checked against their sources with
+AI assistance, corrected, and given a review date; several sources and numbers
+changed as a result (for example the largest public RSA factoring record and the
+status of NIST IR 8547). **This was not a human maintainer's review.** A
+maintainer should spot-check each entry against its sources before the canary
+is announced.
+
+The NSA CNSA 2.0 signal is still unreviewed (`needs_review: true`, no
+`last_reviewed`): its source could not be opened during the check. While any
+signal is unreviewed the dashboard says so, and it can never read GREEN.
 
 ## The aggregate level
 

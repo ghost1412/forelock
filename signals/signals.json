@@ -1,19 +1,20 @@
 {
   "schema_version": 1,
-  "notice": "Curated by project maintainers from public sources; verify at source. This signal is informational, not a guarantee. Seed entries were drafted from general knowledge and still need maintainer review.",
+  "notice": "Curated by project maintainers from public sources; verify at source. This signal is informational, not a guarantee. Seven of the eight signals were checked against their sources on 2026-12-03 with AI assistance and should be spot-checked by a maintainer; the NSA CNSA 2.0 signal is still unreviewed.",
   "signals": [
     {
       "id": "nist-pqc-standards",
       "title": "NIST post-quantum standards are published",
       "category": "standards-and-guidance",
       "status": "green",
-      "summary": "NIST has standardized post-quantum schemes, including ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and is running further selection and standardization work (it selected HQC as a backup key-establishment algorithm in 2025, and FN-DSA is in progress). NIST has also published draft guidance on transitioning away from quantum-vulnerable algorithms such as RSA and elliptic-curve signatures over the coming years. A published transition timeline is guidance for planning, not evidence that RSA or ECC has been broken. Needs maintainer review: the current status of the draft transition guidance and of any further standards.",
+      "summary": "NIST standardized ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) in 2024, selected HQC as a backup in March 2025, and is still developing FIPS 206 (FN-DSA). Its final transition report, IR 8547 (October 2026), deprecates quantum-vulnerable public-key algorithms after 2030 and disallows them after 2035. This is planning guidance, not evidence that RSA or ECC has been broken.",
       "sources": [
         "https://csrc.nist.gov/projects/post-quantum-cryptography",
-        "https://csrc.nist.gov/pubs/fips/204/final"
+        "https://csrc.nist.gov/pubs/fips/204/final",
+        "https://csrc.nist.gov/pubs/ir/8547/final",
+        "https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "nsa-cnsa-2",
@@ -32,73 +33,77 @@
       "title": "EU coordinated roadmap for the post-quantum transition",
       "category": "standards-and-guidance",
       "status": "green",
-      "summary": "European authorities have published a coordinated roadmap asking member states and critical sectors to begin planning and migrating to post-quantum cryptography, with milestones stretching to the mid-2030s. ENISA also publishes related guidance. This is transition planning, not evidence of a break. Needs maintainer review: the roadmap's exact dates and the current URLs.",
+      "summary": "The EU coordinated roadmap (June 2025) asks Member States to start the move to post-quantum cryptography by the end of 2026, to move high-risk uses by the end of 2030 and medium-risk uses by the end of 2035, with low-risk uses moved as far as feasible by then. This is transition planning, not evidence of a break.",
       "sources": [
         "https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography",
-        "https://www.enisa.europa.eu/"
+        "https://ec.europa.eu/newsroom/dae/redirection/document/117507"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "rsa-factoring-records",
-      "title": "Public RSA factoring records remain far below deployed key sizes",
+      "title": "Largest public RSA factoring is 896 bits, far below 2048",
       "category": "factoring-records",
-      "status": "green",
-      "summary": "The RSA Factoring Challenge page lists which challenge moduli have been publicly factored with classical methods. To the maintainers' knowledge, no RSA modulus of the sizes used in practice (2048 bits and above) has been publicly factored, and the largest challenge number factored in public is far smaller (the maintainers recall RSA-250, 829 bits, in 2020). Needs maintainer review: replace the Wikipedia link with a primary source; the current record and its date, and whether any newer public result exists.",
+      "status": "watch",
+      "summary": "No RSA key of 2048 bits or more is publicly known to have been factored. The largest RSA Challenge number factored publicly is RSA-896 (896 bits, September 2026), after RSA-260 (862 bits) the same month. Both used the known number field sieve on GPUs. RSA-896's author says 2048-bit keys are not affected but 1024-bit keys are within reach of many large GPU fleets. Records are rising faster than before, so this is shown as watch.",
       "sources": [
-        "https://en.wikipedia.org/wiki/RSA_Factoring_Challenge"
+        "https://saweis.net/posts/rsa-896.html",
+        "https://cognition.com/blog/factoring-rsa-260",
+        "https://en.wikipedia.org/wiki/Integer_factorization_records"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "ecdlp-public-records",
       "title": "No public break of the elliptic curves in common use",
       "category": "factoring-records",
       "status": "green",
-      "summary": "Public records for solving the elliptic-curve discrete logarithm problem concern curves much smaller than those used in deployed systems. To the maintainers' knowledge there is no public attack that weakens the standard curves in common use (for example NIST P-256 or Curve25519) beyond generic methods. Needs maintainer review: current record sizes, and the source link is only the Certicom home page and must be replaced with the actual challenge or records page.",
+      "summary": "Completed public elliptic-curve discrete logarithm records, such as a 112-bit prime curve and a 117-bit binary curve, are far below the 256-bit curves in common use. We know of no practical public attack on P-256 or Curve25519. A 2026 preprint reports new theoretical subexponential algorithms for prime-field curves; this has not been verified.",
       "sources": [
-        "https://www.certicom.com/"
+        "https://certicom.com/content/certicom/en/the-certicom-ecc-challenge.html",
+        "https://www.mail-archive.com/cryptography@metzdowd.com/msg10624.html",
+        "https://cryptojedi.org/papers/sect113r2-20161212.pdf",
+        "https://eprint.iacr.org/2026/3020"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "quantum-hardware-status",
       "title": "No public demonstration of a cryptographically relevant quantum computer",
       "category": "quantum-hardware",
       "status": "green",
-      "summary": "Public quantum computing demonstrations, including error-correction experiments, remain at a scale far below what published estimates say is needed to run Shor's algorithm against deployed RSA or elliptic-curve keys. Hardware roadmaps are ambitious and progress is real, but nothing public shows such a machine today. Needs maintainer review: the latest published hardware milestones and additional official sources to cite. The linked source is a published error-correction experiment, not a statement about cryptographic relevance.",
+      "summary": "Public quantum computing demonstrations, including Google's 101-qubit error-correction experiment, remain far below the scale published estimates say is needed to run Shor's algorithm against deployed RSA or elliptic-curve keys. Quantinuum reported 48 logical qubits in March 2026 and IBM announced a larger processor still to be built. No public claim of cryptographic scale was found.",
       "sources": [
-        "https://www.nature.com/articles/s41586-024-08449-y"
+        "https://www.nature.com/articles/s41586-024-08449-y",
+        "https://www.quantinuum.com/blog/skinny-logic-quantum-codes-go-on-a-diet",
+        "https://newsroom.ibm.com/2026-11-11-ibm-quantum-nighthawk-demonstrates-new-levels-of-speed-and-quality,-with-plans-to-scale-beyond-1,000-qubits-in-2027"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "quantum-resource-estimates",
       "title": "Published resource estimates for breaking RSA keep falling",
       "category": "quantum-hardware",
       "status": "watch",
-      "summary": "Academic estimates of the quantum resources needed to factor RSA-2048 have trended downward over the years as algorithms and error-correction schemes improved. These are theoretical estimates, not demonstrations, but a falling trend shortens planning horizons. Marked watch as a qualitative trend indicator; the status is a maintainer judgement. Needs maintainer review: the most recent estimates and the right sources to cite.",
+      "summary": "Estimates of the quantum resources needed to factor RSA-2048 have fallen from about 20 million qubits and 8 hours (2019) to under 1 million qubits and under a week (2025). 2026 preprints report still lower qubit counts on other hardware designs under different assumptions. These are theoretical estimates, not demonstrations, but they shorten planning horizons.",
       "sources": [
-        "https://arxiv.org/abs/2505.15917"
+        "https://arxiv.org/abs/2505.15917",
+        "https://arxiv.org/abs/1905.09749",
+        "https://arxiv.org/abs/2603.28627",
+        "https://arxiv.org/abs/2610.37839"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     },
     {
       "id": "signature-forgery-reports",
-      "title": "No credible public report of forged RSA or ECDSA signatures from a cryptanalytic break",
+      "title": "One 2026 oracle-based forgery of 1024-bit RSA signatures",
       "category": "forgery-reports",
-      "status": "green",
-      "summary": "The maintainers know of no credible public report of RSA or ECDSA signatures being forged through a break of the underlying mathematics. Implementation flaws, weak random number generators and key theft are real and regularly reported, but they are different from a break of the algorithms. This signal rests on manual monitoring of cryptography research venues, so absence of reports is not proof of absence. Needs maintainer review: how this monitoring is done and which feeds are checked.",
+      "status": "watch",
+      "summary": "We know of no public forgery of ordinary padded RSA signatures or of ECDSA through a break of the mathematics. A 2026 paper forged 1024-bit RSA signatures without factoring the key, but needed access to a raw signing oracle, about 1,380 CPU core-years and 2^32 queries; it does not apply to ordinary padded signatures. This rests on limited searches of ePrint and related venues, so absence of reports is not proof.",
       "sources": [
-        "https://eprint.iacr.org/"
+        "https://eprint.iacr.org/2026/2131"
       ],
-      "last_reviewed": "",
-      "needs_review": true
+      "last_reviewed": "2026-12-03"
     }
   ]
 }
