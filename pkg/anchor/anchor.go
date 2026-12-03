@@ -28,6 +28,13 @@ type Options struct {
 	// TrustedKey, if set, pins the log key: anchoring fails unless the log
 	// signs with it. Strongly recommended for remote logs.
 	TrustedKey *pqsig.PublicKey
+	// TrustedSLHKey, if set, pins the log's SLH-DSA key: a dual-signed
+	// checkpoint must verify under it.
+	TrustedSLHKey *pqsig.SLHPublicKey
+	// RequireBoth fails anchoring unless the log returns dual-signed
+	// checkpoints and both signatures verify under pinned keys (TrustedKey
+	// and TrustedSLHKey).
+	RequireBoth bool
 	// EmbedKey stores the log's public key in each bundle.
 	EmbedKey bool
 }
@@ -56,7 +63,13 @@ func Anchor(ctx context.Context, s Submitter, entries []log.Entry, opts Options)
 			// going to be embedded.
 			check := *b
 			check.LogKey.PublicKey = res.PublicKey
-			if _, err := proof.Verify(&check, proof.ExpectFromEntry(e), proof.Options{TrustedKey: opts.TrustedKey}); err != nil {
+			if check.SLHLogKey != nil {
+				slh := *check.SLHLogKey
+				slh.PublicKey = res.SLHPublicKey
+				check.SLHLogKey = &slh
+			}
+			vopts := proof.Options{TrustedKey: opts.TrustedKey, TrustedSLHKey: opts.TrustedSLHKey, RequireBoth: opts.RequireBoth}
+			if _, err := proof.Verify(&check, proof.ExpectFromEntry(e), vopts); err != nil {
 				return nil, fmt.Errorf("log returned an invalid proof for entry %d: %w", start+i, err)
 			}
 			bundles = append(bundles, b)

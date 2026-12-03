@@ -11,6 +11,11 @@
 // checkpoint. Verification can then require a quorum of trusted witnesses,
 // which removes the need to trust the log operator alone. Version 1 bundles
 // remain valid and verifiable; they simply carry no cosignatures.
+//
+// Version 3 bundles carry a dual-signed checkpoint: an ML-DSA-65 signature
+// and an SLH-DSA-SHAKE-128s signature over the same bytes, which name both
+// public keys. A version 3 bundle may also carry cosignatures. Version 3 is
+// used only when the checkpoint is dual-signed.
 package proof
 
 import (
@@ -34,6 +39,9 @@ const (
 	// Version1 bundles carry no cosignatures; Version2 bundles may.
 	Version1 = 1
 	Version2 = 2
+	// Version3 bundles carry a dual-signed checkpoint (and optionally
+	// cosignatures).
+	Version3 = 3
 	// Version is the version of a freshly built bundle without witnesses.
 	// Bundles are only upgraded to Version2 when cosignatures are attached,
 	// so evidence without witnesses stays readable by Phase 1 verifiers.
@@ -50,6 +58,17 @@ var (
 	ErrNoKey            = errors.New("no log public key available: pass the log's public key with --pubkey")
 	ErrQuorum           = errors.New("witness quorum not met")
 	ErrQuorumConfig     = errors.New("impossible witness quorum")
+	// ErrNotDualSigned is returned when both signatures are required but the
+	// proof carries only an ML-DSA-65 signature.
+	ErrNotDualSigned = errors.New("proof carries no SLH-DSA signature (checkpoint is single-signed)")
+	// ErrBothNotPinned is returned when both signatures are required but a
+	// key was not supplied out of band.
+	ErrBothNotPinned = errors.New("both signatures required but a key is not pinned: pass --pubkey and --pubkey-slh")
+	// ErrSLHKeyMismatch is returned when the supplied SLH-DSA key is not the
+	// one the proof names.
+	ErrSLHKeyMismatch = errors.New("proof was not issued by the trusted SLH-DSA key")
+	// ErrSLHSignature is returned when the SLH-DSA signature is invalid.
+	ErrSLHSignature = errors.New("checkpoint SLH-DSA signature is invalid")
 )
 
 // LogKey identifies the log key that signed the checkpoint.
@@ -71,19 +90,47 @@ type Bundle struct {
 	InclusionProof []merkle.Hash        `json:"inclusion_proof"`
 	Checkpoint     log.SignedCheckpoint `json:"checkpoint"`
 	LogKey         LogKey               `json:"log_key"`
-	// Cosignatures are witness cosignatures of Checkpoint (version 2 only).
+	// Cosignatures are witness cosignatures of Checkpoint (versions 2 and 3).
 	Cosignatures []witness.Cosignature `json:"cosignatures,omitempty"`
+	// SLHLogKey identifies the SLH-DSA key of a dual-signed checkpoint
+	// (version 3 only, and then required).
+	SLHLogKey *LogKey `json:"slh_log_key,omitempty"`
 }
 
-// AttachCosignatures adds witness cosignatures to the bundle and upgrades it
-// to version 2. Nothing is verified here: the cosignatures are checked
-// against trusted witness keys by Verify.
+// AttachCosignatures adds witness cosignatures to the bundle and upgrades a
+// version 1 bundle to version 2 (a version 3 bundle stays version 3).
+// Nothing is verified here: the cosignatures are checked against trusted
+// witness keys by Verify.
 func (b *Bundle) AttachCosignatures(cs []witness.Cosignature) {
 	if len(cs) == 0 {
 		return
 	}
 	b.Cosignatures = append([]witness.Cosignature(nil), cs...)
-	b.Version = Version2
+	if b.Version < Version2 {
+		b.Version = Version2
+	}
+}
+
+// Rebase moves the bundle onto another checkpoint of the same log, with the
+// inclusion proof relative to it. The version follows the checkpoint: it
+// becomes 3 if cp is dual-signed (slhPublicKey, if it hashes to the bound
+// SLH-DSA fingerprint, is embedded when the bundle embeds the ML-DSA key),
+// and otherwise 1 or 2 depending on cosignatures.
+func (b *Bundle) Rebase(cp log.SignedCheckpoint, inclusion []merkle.Hash, slhPublicKey []byte) {
+	b.Checkpoint, b.InclusionProof = cp, inclusion
+	b.SLHLogKey = nil
+	switch {
+	case cp.IsDual():
+		b.Version = Version3
+		b.SLHLogKey = &LogKey{Fingerprint: cp.KeyBinding.SLHDSASHAKE}
+		if len(b.LogKey.PublicKey) != 0 && pqsig.Fingerprint(slhPublicKey) == cp.KeyBinding.SLHDSASHAKE {
+			b.SLHLogKey.PublicKey = slhPublicKey
+		}
+	case len(b.Cosignatures) != 0:
+		b.Version = Version2
+	default:
+		b.Version = Version1
+	}
 }
 
 // New builds the bundle for entry from receipt number i of res.
@@ -106,6 +153,13 @@ func New(entry log.Entry, res *log.Result, i int, embedKey bool) (*Bundle, error
 	}
 	if embedKey {
 		b.LogKey.PublicKey = res.PublicKey
+	}
+	if cp := res.Checkpoint; cp.IsDual() {
+		b.Version = Version3
+		b.SLHLogKey = &LogKey{Fingerprint: cp.KeyBinding.SLHDSASHAKE}
+		if embedKey && pqsig.Fingerprint(res.SLHPublicKey) == cp.KeyBinding.SLHDSASHAKE {
+			b.SLHLogKey.PublicKey = res.SLHPublicKey
+		}
 	}
 	return b, nil
 }
@@ -134,16 +188,63 @@ func Parse(data []byte) (*Bundle, error) {
 	if b.Format != Format {
 		return nil, fmt.Errorf("%w: format is %q, want %q", ErrFormat, b.Format, Format)
 	}
+	if err := b.checkVersion(); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// checkVersion enforces which fields each bundle version may and must carry.
+func (b *Bundle) checkVersion() error {
+	dualFields := b.SLHLogKey != nil || b.Checkpoint.KeyBinding != nil || len(b.Checkpoint.SLHSignature) != 0
 	switch b.Version {
 	case Version1:
 		if len(b.Cosignatures) != 0 {
-			return nil, fmt.Errorf("%w: version 1 bundles cannot carry cosignatures", ErrFormat)
+			return fmt.Errorf("%w: version 1 bundles cannot carry cosignatures", ErrFormat)
+		}
+		if dualFields {
+			return fmt.Errorf("%w: version 1 bundles cannot carry an SLH-DSA signature", ErrFormat)
 		}
 	case Version2:
+		if dualFields {
+			return fmt.Errorf("%w: version 2 bundles cannot carry an SLH-DSA signature", ErrFormat)
+		}
+	case Version3:
+		return b.checkDualFields()
 	default:
-		return nil, fmt.Errorf("%w: unsupported version %d", ErrFormat, b.Version)
+		return fmt.Errorf("%w: unsupported version %d", ErrFormat, b.Version)
 	}
-	return &b, nil
+	return nil
+}
+
+// checkDualFields checks the shape of a version 3 bundle: the second
+// signature, the key binding and the second key's fingerprint must all be
+// present and agree with each other and with log_key.
+func (b *Bundle) checkDualFields() error {
+	cp := b.Checkpoint
+	switch {
+	case cp.KeyBinding == nil:
+		return fmt.Errorf("%w: version 3 bundles need checkpoint.key_binding", ErrFormat)
+	case len(cp.SLHSignature) != pqsig.SLHSignatureSize:
+		return fmt.Errorf("%w: version 3 bundles need a %d-byte checkpoint.slh_signature (have %d)", ErrFormat, pqsig.SLHSignatureSize, len(cp.SLHSignature))
+	case b.SLHLogKey == nil:
+		return fmt.Errorf("%w: version 3 bundles need slh_log_key", ErrFormat)
+	}
+	if err := cp.KeyBinding.Validate(); err != nil {
+		return fmt.Errorf("%w: key_binding: %v", ErrFormat, err)
+	}
+	if strings.ToLower(b.LogKey.Fingerprint) != cp.KeyBinding.MLDSA65 {
+		return fmt.Errorf("%w: log_key.fingerprint is not the ML-DSA key named in key_binding", ErrFormat)
+	}
+	if strings.ToLower(b.SLHLogKey.Fingerprint) != cp.KeyBinding.SLHDSASHAKE {
+		return fmt.Errorf("%w: slh_log_key.fingerprint is not the SLH-DSA key named in key_binding", ErrFormat)
+	}
+	if k := b.SLHLogKey.PublicKey; len(k) != 0 {
+		if len(k) != pqsig.SLHPublicKeySize || pqsig.Fingerprint(k) != cp.KeyBinding.SLHDSASHAKE {
+			return fmt.Errorf("%w: embedded SLH-DSA public key does not match the stated fingerprint", ErrFormat)
+		}
+	}
+	return nil
 }
 
 // Expect describes the artifact the verifier holds. Every field set must
@@ -173,6 +274,14 @@ type Options struct {
 	// cosigned. Zero means witnesses are not required: cosignatures are then
 	// not evaluated at all and the result is flagged as not witnessed.
 	Quorum int
+	// TrustedSLHKey is the log's SLH-DSA public key obtained out of band. If
+	// the proof carries a second signature and this key is set, the key must
+	// match the proof and the signature must verify under it.
+	TrustedSLHKey *pqsig.SLHPublicKey
+	// RequireBoth fails verification unless the proof carries both
+	// signatures and both verify under pinned keys (TrustedKey and
+	// TrustedSLHKey are then both mandatory).
+	RequireBoth bool
 }
 
 // Result describes a successfully verified bundle.
@@ -195,6 +304,17 @@ type Result struct {
 	WitnessedBy time.Time
 	// WitnessNotes lists cosignatures that were ignored and why.
 	WitnessNotes []string
+
+	// Dual is true when the proof carries a second (SLH-DSA) signature.
+	Dual bool
+	// SLHVerified is true when that signature was verified. SLHKeyTrusted
+	// says whether it was with a pinned key (true) or only with the key
+	// embedded in the bundle (false). If Dual but not SLHVerified, no key was
+	// available and the signature was not checked.
+	SLHVerified   bool
+	SLHKeyTrusted bool
+	// SLHFingerprint is the SLH-DSA key the proof names (Dual only).
+	SLHFingerprint string
 }
 
 // Verify checks the bundle completely offline:
@@ -205,13 +325,25 @@ type Result struct {
 //  3. the checkpoint carries a valid ML-DSA-65 signature from the log key,
 //     which must be the trusted key if one is supplied;
 //  4. if a quorum is required, at least Quorum distinct trusted witnesses
-//     validly cosigned the checkpoint.
+//     validly cosigned the checkpoint;
+//  5. for a dual-signed (version 3) proof, the SLH-DSA signature verifies
+//     under the pinned key if one is supplied, else under the embedded key;
+//     with RequireBoth both signatures must verify under pinned keys.
 func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
-	if b.Format != Format || (b.Version != Version1 && b.Version != Version2) {
-		return nil, fmt.Errorf("%w: unsupported format or version", ErrFormat)
+	if b.Format != Format {
+		return nil, fmt.Errorf("%w: unsupported format", ErrFormat)
 	}
-	if b.Version == Version1 && len(b.Cosignatures) != 0 {
-		return nil, fmt.Errorf("%w: version 1 bundles cannot carry cosignatures", ErrFormat)
+	if err := b.checkVersion(); err != nil {
+		return nil, err
+	}
+	dual := b.Version == Version3
+	if opts.RequireBoth {
+		if !dual {
+			return nil, ErrNotDualSigned
+		}
+		if opts.TrustedKey == nil || opts.TrustedSLHKey == nil {
+			return nil, ErrBothNotPinned
+		}
 	}
 	if opts.Quorum < 0 {
 		return nil, fmt.Errorf("%w: quorum must not be negative", ErrQuorumConfig)
@@ -251,6 +383,11 @@ func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
 		Fingerprint: pk.Fingerprint(),
 		KeyTrusted:  trusted,
 	}
+	if dual {
+		if err := verifySLH(b, opts, res); err != nil {
+			return nil, err
+		}
+	}
 	if opts.Quorum > 0 {
 		tally := witness.Count(cp.Checkpoint, b.Cosignatures, opts.WitnessKeys)
 		res.WitnessQuorum = opts.Quorum
@@ -263,6 +400,33 @@ func Verify(b *Bundle, want Expect, opts Options) (*Result, error) {
 		res.WitnessedBy, _ = tally.QuorumTime(opts.Quorum)
 	}
 	return res, nil
+}
+
+// verifySLH checks the second signature of a version 3 bundle and fills the
+// dual fields of res.
+func verifySLH(b *Bundle, opts Options, res *Result) error {
+	claimed := strings.ToLower(b.SLHLogKey.Fingerprint)
+	res.Dual, res.SLHFingerprint = true, claimed
+	var pk *pqsig.SLHPublicKey
+	switch {
+	case opts.TrustedSLHKey != nil:
+		if got := opts.TrustedSLHKey.Fingerprint(); got != claimed {
+			return fmt.Errorf("%w: proof names key %s, trusted key is %s", ErrSLHKeyMismatch, claimed, got)
+		}
+		pk, res.SLHKeyTrusted = opts.TrustedSLHKey, true
+	case len(b.SLHLogKey.PublicKey) != 0:
+		var err error
+		if pk, err = pqsig.ParseSLHPublicKey(b.SLHLogKey.PublicKey); err != nil {
+			return fmt.Errorf("%w: embedded SLH-DSA public key: %v", ErrFormat, err)
+		}
+	default:
+		return nil // present, but no key to check it with
+	}
+	if err := b.Checkpoint.VerifySLH(pk); err != nil {
+		return fmt.Errorf("%w: %v", ErrSLHSignature, err)
+	}
+	res.SLHVerified = true
+	return nil
 }
 
 func matches(e log.Entry, want Expect) error {
