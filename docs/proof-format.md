@@ -1,7 +1,7 @@
-# Q-Day Kit formats (version 1)
+# Forelock formats (version 1)
 
 This document is the exact specification of everything a third party needs to
-verify a Q-Day Kit proof without using any Q-Day Kit code: the entry and
+verify a Forelock proof without using any Forelock code: the entry and
 checkpoint serializations, the Merkle tree, the signature, the `.qproof` bundle,
 the on-disk log layout and the HTTP API.
 
@@ -65,7 +65,7 @@ no JSON canonicalization is needed. The canonical form is lines of
 `name: value`, each terminated by a single `\n`, in exactly this order:
 
 ```
-qday-entry-v1
+forelock-entry-v1
 type: <type>
 label: <label>                       (omitted if the label is empty)
 size: <size, decimal>
@@ -77,13 +77,13 @@ signed-data-sha3-256: <hex>          (only if signed_data is present)
 meta.<key>: <value>                  (one line per metadata item, sorted by key, bytewise)
 ```
 
-The first line is the literal `qday-entry-v1` (no `name: ` prefix). Because
+The first line is the literal `forelock-entry-v1` (no `name: ` prefix). Because
 values cannot contain control characters, a value can never inject a line.
 
 Example (a `file` entry):
 
 ```
-qday-entry-v1
+forelock-entry-v1
 type: file
 size: 30
 sha256: dbd0759389c51371eae4b7f159291c3038a1d65d12f698ce5e61fae5233185ee
@@ -114,7 +114,7 @@ A checkpoint is the log's signed statement about its state:
 
 ```json
 {
-  "origin": "qday-log/209bb66393507e78",
+  "origin": "forelock-log/209bb66393507e78",
   "tree_size": 1,
   "root_hash": "<64 hex>",
   "timestamp": "2026-12-03T14:51:01Z",
@@ -132,7 +132,7 @@ A checkpoint is the log's signed statement about its state:
 Five lines, each terminated by `\n`:
 
 ```
-qday-checkpoint-v1
+forelock-checkpoint-v1
 <origin>
 <tree_size, decimal, no leading zeros>
 <root_hash, 64 lowercase hex>
@@ -142,8 +142,8 @@ qday-checkpoint-v1
 Example:
 
 ```
-qday-checkpoint-v1
-qday-log/209bb66393507e78
+forelock-checkpoint-v1
+forelock-log/209bb66393507e78
 1
 e2233e7f8b8bc1cc87e09a44a4cc3b88bb7075b80e8fc0558890afa96167853c
 2026-12-03T14:51:01Z
@@ -152,7 +152,7 @@ e2233e7f8b8bc1cc87e09a44a4cc3b88bb7075b80e8fc0558890afa96167853c
 ### Signature
 
 The signature is ML-DSA-65 as specified in FIPS 204 (the "pure" `ML-DSA.Sign`,
-not HashML-DSA), with the **context string** `qday-checkpoint-v1` (ASCII, 18
+not HashML-DSA), with the **context string** `forelock-checkpoint-v1` (ASCII, 18
 bytes) and the canonical form above as the message. The context separates
 checkpoint signatures from every other use of the key. A signature is 3309
 bytes. Signing is hedged (randomized); verification is deterministic.
@@ -164,12 +164,12 @@ An ML-DSA-65 public key is 1952 bytes (FIPS 204 `pkEncode`), a private key is
 encoding, base64 wrapped at 64 columns (not PKCS#8 or SPKI):
 
 ```
------BEGIN QDAY ML-DSA-65 PUBLIC KEY-----
+-----BEGIN FORELOCK ML-DSA-65 PUBLIC KEY-----
 ...
------END QDAY ML-DSA-65 PUBLIC KEY-----
+-----END FORELOCK ML-DSA-65 PUBLIC KEY-----
 ```
 
-The private key uses the label `QDAY ML-DSA-65 PRIVATE KEY` and is written with
+The private key uses the label `FORELOCK ML-DSA-65 PRIVATE KEY` and is written with
 file mode 0600.
 
 The **fingerprint** of a public key is the hex SHA-256 of the raw 1952 public
@@ -181,13 +181,13 @@ A `.qproof` file is a single JSON document:
 
 ```json
 {
-  "format": "qday-proof",
+  "format": "forelock-proof",
   "version": 1,
   "entry": { "type": "file", "digests": { "sha256": "...", "sha3-256": "..." }, "size": 30 },
   "leaf_index": 0,
   "inclusion_proof": [],
   "checkpoint": {
-    "origin": "qday-log/209bb66393507e78",
+    "origin": "forelock-log/209bb66393507e78",
     "tree_size": 1,
     "root_hash": "e2233e7f8b8bc1cc87e09a44a4cc3b88bb7075b80e8fc0558890afa96167853c",
     "timestamp": "2026-12-03T14:51:01Z",
@@ -202,7 +202,7 @@ A `.qproof` file is a single JSON document:
 
 | Field | Meaning |
 |---|---|
-| `format`, `version` | must be `"qday-proof"` and `1`. Readers reject other values and unknown fields. |
+| `format`, `version` | must be `"forelock-proof"` and `1`. Readers reject other values and unknown fields. |
 | `entry` | the logged entry (section 2) |
 | `leaf_index` | position of the entry's leaf in the tree |
 | `inclusion_proof` | audit path from the leaf to `checkpoint.root_hash` |
@@ -239,7 +239,7 @@ No step contacts a network or a server.
 
 ## 7. Log directory
 
-`qday log init` creates a directory with:
+`forelock log init` creates a directory with:
 
 | File | Content |
 |---|---|
@@ -256,7 +256,7 @@ opened) or a torn last line (discarded when the log is opened, since it was
 never acknowledged). A newly initialised log contains one checkpoint of tree
 size 0 whose root is the empty-tree root.
 
-`qday log verify` rebuilds the tree from `entries.jsonl` and checks that every
+`forelock log verify` rebuilds the tree from `entries.jsonl` and checks that every
 checkpoint is correctly signed by `log.pub`, has the log's origin, commits to
 exactly the first `tree_size` entries, never decreases in size or time, is
 consistent with its predecessor (RFC 6962 consistency proof), and that the
@@ -288,7 +288,7 @@ Response `200`:
 One checkpoint is signed for the whole batch; `receipts[i]` belongs to
 `entries[i]` and its proof is relative to that checkpoint. A client builds a
 `.qproof` from each entry, receipt, the checkpoint and the key, and verifies it
-(the `qday` client does so before writing anything).
+(the `forelock` client does so before writing anything).
 
 Errors: `400` malformed JSON, no entries, too many entries, invalid entry;
 `413` body too large; `500` storage failure.
@@ -313,7 +313,7 @@ the proof against their root hashes (RFC 9162 section 2.1.4.2).
 
 ## 9. Versioning
 
-`qday-proof` version 1 is this document. Any incompatible change (new hash
+`forelock-proof` version 1 is this document. Any incompatible change (new hash
 algorithm, new signature scheme, witness cosignatures) will use a new
-`version` and new `qday-*-v2` canonical-form tags, so old and new evidence can
+`version` and new `forelock-*-v2` canonical-form tags, so old and new evidence can
 never be confused.

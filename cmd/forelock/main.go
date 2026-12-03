@@ -1,4 +1,4 @@
-// Command qday is the Q-Day Kit command line: it anchors files, detached
+// Command forelock is the Forelock command line: it anchors files, detached
 // signatures and git commits in a post-quantum signed transparency log and
 // verifies the resulting proofs offline.
 package main
@@ -17,24 +17,24 @@ import (
 // version is overridden at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const usageText = `qday - prove your files, signatures and commits existed before Q-Day
+const usageText = `forelock - prove your files, signatures and commits existed before Q-Day
 
 Usage:
-  qday log init   [--dir DIR] [--origin NAME]       create a new log and its ML-DSA-65 key
-  qday log serve  [--dir DIR] [--addr ADDR]         serve the log over HTTP
-  qday log verify [--dir DIR]                       audit a log's entries and checkpoints
+  forelock log init   [--dir DIR] [--origin NAME]       create a new log and its ML-DSA-65 key
+  forelock log serve  [--dir DIR] [--addr ADDR]         serve the log over HTTP
+  forelock log verify [--dir DIR]                       audit a log's entries and checkpoints
 
-  qday anchor FILE [--dir DIR | --server URL]       anchor a file, write FILE.qproof
-  qday anchor --sig SIG --data FILE [...]           anchor a detached signature with the data it signs
-  qday anchor --git REV-RANGE [--repo PATH] [...]   anchor git commits, one proof per commit
+  forelock anchor FILE [--dir DIR | --server URL]       anchor a file, write FILE.qproof
+  forelock anchor --sig SIG --data FILE [...]           anchor a detached signature with the data it signs
+  forelock anchor --git REV-RANGE [--repo PATH] [...]   anchor git commits, one proof per commit
 
-  qday verify FILE FILE.qproof [--pubkey log.pub]   verify a file proof, fully offline
-  qday verify --sig SIG --data FILE PROOF [...]     verify a detached-signature proof
-  qday verify --git REV PROOF [--repo PATH] [...]   verify a git commit proof
+  forelock verify FILE FILE.qproof [--pubkey log.pub]   verify a file proof, fully offline
+  forelock verify --sig SIG --data FILE PROOF [...]     verify a detached-signature proof
+  forelock verify --git REV PROOF [--repo PATH] [...]   verify a git commit proof
 
-  qday version
+  forelock version
 
-Run "qday <command> -h" for the flags of a command.
+Run "forelock <command> -h" for the flags of a command.
 `
 
 // exitError is returned by commands to request a specific exit status. An
@@ -64,7 +64,7 @@ func main() {
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run executes one qday invocation and returns the process exit status:
+// run executes one forelock invocation and returns the process exit status:
 // 0 success, 1 failure (including failed verification), 2 usage error.
 func run(ctx context.Context, args []string, out, errw io.Writer) int {
 	c := &cli{ctx: ctx, out: out, err: errw}
@@ -75,11 +75,11 @@ func run(ctx context.Context, args []string, out, errw io.Writer) int {
 	var ee *exitError
 	if errors.As(err, &ee) {
 		if ee.msg != "" {
-			fmt.Fprintf(errw, "qday: %s\n", ee.msg)
+			fmt.Fprintf(errw, "forelock: %s\n", ee.msg)
 		}
 		return ee.code
 	}
-	fmt.Fprintf(errw, "qday: %v\n", err)
+	fmt.Fprintf(errw, "forelock: %v\n", err)
 	return 1
 }
 
@@ -96,7 +96,7 @@ func (c *cli) dispatch(args []string) error {
 	case "verify":
 		return c.verifyCmd(args[1:])
 	case "version", "--version":
-		fmt.Fprintln(c.out, "qday", version)
+		fmt.Fprintln(c.out, "forelock", version)
 		return nil
 	case "help", "-h", "--help":
 		fmt.Fprint(c.out, usageText)

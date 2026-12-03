@@ -1,5 +1,5 @@
-/qday
-/qday-log/
+/forelock
+/forelock-log/
 /qproofs/
 *.qproof
 !examples/*.qproof

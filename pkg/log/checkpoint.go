@@ -6,16 +6,16 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 // CheckpointContext is the ML-DSA context string under which checkpoints are
 // signed. It separates checkpoint signatures from any other use of the key.
-const CheckpointContext = "qday-checkpoint-v1"
+const CheckpointContext = "forelock-checkpoint-v1"
 
 const (
-	checkpointTag   = "qday-checkpoint-v1"
+	checkpointTag   = "forelock-checkpoint-v1"
 	timestampLayout = "2006-01-02T15:04:05Z"
 )
 
@@ -46,7 +46,7 @@ func (c Checkpoint) Validate() error {
 // Canonical returns the exact bytes that are signed
 // (docs/proof-format.md, "Checkpoint canonical form"):
 //
-//	qday-checkpoint-v1\n
+//	forelock-checkpoint-v1\n
 //	<origin>\n
 //	<tree_size in decimal>\n
 //	<root_hash in lowercase hex>\n

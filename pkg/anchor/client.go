@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qday-kit/qday/pkg/log"
+	"github.com/ghost1412/forelock/pkg/log"
 )
 
 // maxResponseBytes bounds what a client will read from a log server.
 const maxResponseBytes = 32 << 20
 
-// Client submits entries to a remote `qday log serve` instance.
+// Client submits entries to a remote `forelock log serve` instance.
 type Client struct {
 	// BaseURL is the server root, e.g. "https://log.example.org".
 	BaseURL string

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qday-kit/qday/pkg/hashing"
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/hashing"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 func fileEntry(content string) Entry {
@@ -51,7 +51,7 @@ func TestEntryCanonicalGolden(t *testing.T) {
 		},
 		Metadata: map[string]string{"zeta": "last", "alpha": "first"},
 	}
-	want := "qday-entry-v1\n" +
+	want := "forelock-entry-v1\n" +
 		"type: detached-signature\n" +
 		"label: release.tar.gz.sig\n" +
 		"size: 10\n" +
@@ -118,7 +118,7 @@ func TestCheckpointCanonicalGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "qday-checkpoint-v1\nexample.org/log\n7\n" + c.RootHash.String() + "\n2026-12-03T14:38:05Z\n"
+	want := "forelock-checkpoint-v1\nexample.org/log\n7\n" + c.RootHash.String() + "\n2026-12-03T14:38:05Z\n"
 	if string(got) != want {
 		t.Fatalf("got %q want %q", got, want)
 	}
@@ -192,7 +192,7 @@ func TestInitCreatesVerifiableEmptyLog(t *testing.T) {
 	if rep.Entries != 0 || rep.Checkpoints != 1 || rep.KeyFingerprint != pk.Fingerprint() {
 		t.Errorf("unexpected report %+v", rep)
 	}
-	if !strings.HasPrefix(rep.Latest.Origin, "qday-log/"+pk.Fingerprint()[:16]) {
+	if !strings.HasPrefix(rep.Latest.Origin, "forelock-log/"+pk.Fingerprint()[:16]) {
 		t.Errorf("default origin %q", rep.Latest.Origin)
 	}
 	if rep.Latest.RootHash != merkle.EmptyRoot() {

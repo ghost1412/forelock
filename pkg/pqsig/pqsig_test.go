@@ -65,7 +65,7 @@ func TestFingerprint(t *testing.T) {
 func TestPEMRoundTrip(t *testing.T) {
 	sk, _ := GenerateKey()
 	pub := MarshalPublicKey(sk.Public())
-	if !strings.HasPrefix(string(pub), "-----BEGIN QDAY ML-DSA-65 PUBLIC KEY-----") {
+	if !strings.HasPrefix(string(pub), "-----BEGIN FORELOCK ML-DSA-65 PUBLIC KEY-----") {
 		t.Fatalf("unexpected PEM header: %s", pub)
 	}
 	pk, err := UnmarshalPublicKey(pub)

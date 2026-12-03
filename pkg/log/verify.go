@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 // Report summarizes a successful integrity check.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/qday-kit/qday/pkg/hashing"
-	"github.com/qday-kit/qday/pkg/log"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/hashing"
+	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 func fileEntry(content string) log.Entry {
@@ -123,7 +123,7 @@ func TestParseRejects(t *testing.T) {
 	s := string(good)
 	bad := map[string]string{
 		"not json":      "nope",
-		"wrong format":  strings.Replace(s, `"qday-proof"`, `"other"`, 1),
+		"wrong format":  strings.Replace(s, `"forelock-proof"`, `"other"`, 1),
 		"wrong version": strings.Replace(s, `"version": 1`, `"version": 2`, 1),
 		"unknown field": strings.Replace(s, `"leaf_index"`, `"extra": 1, "leaf_index"`, 1),
 		"trailing data": s + "{}",

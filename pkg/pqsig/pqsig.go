@@ -4,9 +4,9 @@
 // Keys are stored as PEM-style text files whose body is the raw FIPS 204
 // encoding of the key (not PKCS#8/SPKI), base64 wrapped:
 //
-//	-----BEGIN QDAY ML-DSA-65 PUBLIC KEY-----
+//	-----BEGIN FORELOCK ML-DSA-65 PUBLIC KEY-----
 //	<base64 of the 1952-byte public key>
-//	-----END QDAY ML-DSA-65 PUBLIC KEY-----
+//	-----END FORELOCK ML-DSA-65 PUBLIC KEY-----
 //
 // A public key is identified by its fingerprint: the lowercase hex SHA-256 of
 // the raw public key bytes.
@@ -33,8 +33,8 @@ const (
 
 // PEM block types used for key files.
 const (
-	PublicPEMType  = "QDAY ML-DSA-65 PUBLIC KEY"
-	PrivatePEMType = "QDAY ML-DSA-65 PRIVATE KEY"
+	PublicPEMType  = "FORELOCK ML-DSA-65 PUBLIC KEY"
+	PrivatePEMType = "FORELOCK ML-DSA-65 PRIVATE KEY"
 )
 
 // PublicKey is an ML-DSA-65 public key.

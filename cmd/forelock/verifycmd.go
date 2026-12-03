@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/qday-kit/qday/pkg/anchor"
-	"github.com/qday-kit/qday/pkg/pqsig"
-	"github.com/qday-kit/qday/pkg/proof"
+	"github.com/ghost1412/forelock/pkg/anchor"
+	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/proof"
 )
 
 func (c *cli) verifyCmd(args []string) error {
@@ -30,7 +30,7 @@ func (c *cli) verifyCmd(args []string) error {
 	switch {
 	case *rev != "":
 		if len(pos) != 1 || *sig != "" || *data != "" {
-			return usageErrorf("usage: qday verify --git REV [--repo PATH] PROOF")
+			return usageErrorf("usage: forelock verify --git REV [--repo PATH] PROOF")
 		}
 		e, err := anchor.GitCommitEntry(c.ctx, *repo, *rev, "")
 		if err != nil {
@@ -39,7 +39,7 @@ func (c *cli) verifyCmd(args []string) error {
 		want, proofPath, subject = proof.ExpectFromEntry(e), pos[0], "git commit "+e.Metadata[anchor.MetaGitCommit]
 	case *sig != "" || *data != "":
 		if *sig == "" || *data == "" || len(pos) != 1 {
-			return usageErrorf("usage: qday verify --sig FILE.sig --data FILE PROOF")
+			return usageErrorf("usage: forelock verify --sig FILE.sig --data FILE PROOF")
 		}
 		e, err := anchor.SignatureEntry(*sig, *data, "")
 		if err != nil {
@@ -48,7 +48,7 @@ func (c *cli) verifyCmd(args []string) error {
 		want, proofPath, subject = proof.ExpectFromEntry(e), pos[0], "signature "+*sig+" over "+*data
 	default:
 		if len(pos) != 2 {
-			return usageErrorf("usage: qday verify FILE PROOF | --sig FILE.sig --data FILE PROOF | --git REV PROOF")
+			return usageErrorf("usage: forelock verify FILE PROOF | --sig FILE.sig --data FILE PROOF | --git REV PROOF")
 		}
 		e, err := anchor.FileEntry(pos[0], "")
 		if err != nil {

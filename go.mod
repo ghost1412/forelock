@@ -1,4 +1,4 @@
-module github.com/qday-kit/qday
+module github.com/ghost1412/forelock
 
 go 1.24.7
 

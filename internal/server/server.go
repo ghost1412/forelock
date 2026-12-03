@@ -1,4 +1,4 @@
-// Package server implements the HTTP API of a Q-Day Kit transparency log.
+// Package server implements the HTTP API of a Forelock transparency log.
 //
 //	POST /v1/entries              append entries, returns checkpoint + receipts
 //	GET  /v1/checkpoint           latest signed checkpoint and the log key
@@ -17,7 +17,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/qday-kit/qday/pkg/log"
+	"github.com/ghost1412/forelock/pkg/log"
 )
 
 // MaxBodyBytes bounds the size of a request body.

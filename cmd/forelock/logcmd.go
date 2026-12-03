@@ -10,15 +10,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/qday-kit/qday/internal/server"
-	"github.com/qday-kit/qday/pkg/log"
+	"github.com/ghost1412/forelock/internal/server"
+	"github.com/ghost1412/forelock/pkg/log"
 )
 
-const defaultDir = "qday-log"
+const defaultDir = "forelock-log"
 
 func (c *cli) logCmd(args []string) error {
 	if len(args) == 0 {
-		return usageErrorf("usage: qday log <init|serve|verify> [flags]")
+		return usageErrorf("usage: forelock log <init|serve|verify> [flags]")
 	}
 	switch args[0] {
 	case "init":

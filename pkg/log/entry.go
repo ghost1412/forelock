@@ -1,4 +1,4 @@
-// Package log implements the Q-Day Kit transparency log: a durable,
+// Package log implements the Forelock transparency log: a durable,
 // append-only, file-backed Merkle tree of artifact digests whose state is
 // periodically committed by ML-DSA-65 signed checkpoints.
 package log
@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/qday-kit/qday/pkg/hashing"
-	"github.com/qday-kit/qday/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/hashing"
+	"github.com/ghost1412/forelock/pkg/merkle"
 )
 
 // Entry types.
@@ -34,7 +34,7 @@ const (
 	MaxMetadataItems  = 32
 	MaxMetadataKey    = 64
 	MaxMetadataValue  = 1024
-	entryCanonicalTag = "qday-entry-v1"
+	entryCanonicalTag = "forelock-entry-v1"
 )
 
 var (

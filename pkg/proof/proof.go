@@ -16,14 +16,14 @@ import (
 	"os"
 	"strings"
 
-	"github.com/qday-kit/qday/pkg/log"
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 // Bundle identification.
 const (
-	Format  = "qday-proof"
+	Format  = "forelock-proof"
 	Version = 1
 )
 

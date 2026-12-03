@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/qday-kit/qday/pkg/anchor"
-	"github.com/qday-kit/qday/pkg/hashing"
-	"github.com/qday-kit/qday/pkg/log"
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
-	"github.com/qday-kit/qday/pkg/proof"
+	"github.com/ghost1412/forelock/pkg/anchor"
+	"github.com/ghost1412/forelock/pkg/hashing"
+	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/proof"
 )
 
 func start(t *testing.T) (*httptest.Server, *pqsig.PublicKey) {

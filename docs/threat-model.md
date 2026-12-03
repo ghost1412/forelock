@@ -1,6 +1,6 @@
 # Threat model
 
-Q-Day Kit produces **evidence that a specific sequence of bytes existed, and
+Forelock produces **evidence that a specific sequence of bytes existed, and
 was recorded by a particular log, no later than a particular time**. This page
 states precisely what that evidence does and does not establish, who you have to
 trust, and what the next phase adds.
@@ -36,7 +36,7 @@ post-quantum signature are involved, none of this evidence weakens on Q-Day.
 
 * **Who signed or authored the artifact.** The proof shows existence at a time,
   not authorship. It says nothing about which key made an anchored signature.
-* **That an anchored signature was valid.** `qday anchor --sig` hashes the
+* **That an anchored signature was valid.** `forelock anchor --sig` hashes the
   signature as opaque bytes; it does not check it. If you want evidence that a
   signature was genuine, verify it with the original tooling **before**
   anchoring, and keep that verification output.
@@ -91,7 +91,7 @@ root. Until then, treat a Phase 1 proof as "this log operator says so".
 
 The embedded public key in a `.qproof` is not evidence of anything: an attacker
 can run their own log, anchor a fabricated document, and ship a perfectly
-self-consistent bundle with their own key embedded. `qday verify` therefore
+self-consistent bundle with their own key embedded. `forelock verify` therefore
 treats the embedded key as **untrusted** and prints a prominent warning when it
 is the only key available. Get the log's public key (or its fingerprint) from
 the operator through a channel you trust (a signed release, a website you
@@ -123,7 +123,7 @@ proof and ML-DSA signature before writing a proof, and pins the key with
   exact byte strings (see [proof-format.md](proof-format.md)); there is no JSON
   canonicalization ambiguity.
 
-Q-Day Kit contains no code that attacks or breaks any cryptographic scheme.
+Forelock contains no code that attacks or breaks any cryptographic scheme.
 
 ## Out of scope for Phase 1
 

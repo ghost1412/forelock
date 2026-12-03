@@ -1,6 +1,6 @@
 package log
 
-import "github.com/qday-kit/qday/pkg/merkle"
+import "github.com/ghost1412/forelock/pkg/merkle"
 
 // The types below are the JSON wire format shared by the log server and its
 // clients (see docs/proof-format.md, "HTTP API").

@@ -5,10 +5,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qday-kit/qday/pkg/anchor"
-	"github.com/qday-kit/qday/pkg/log"
-	"github.com/qday-kit/qday/pkg/pqsig"
-	"github.com/qday-kit/qday/pkg/proof"
+	"github.com/ghost1412/forelock/pkg/anchor"
+	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/proof"
 )
 
 func (c *cli) anchorCmd(args []string) error {
@@ -53,7 +53,7 @@ func (c *cli) anchorCmd(args []string) error {
 		}
 	case *sig != "" || *data != "":
 		if *sig == "" || *data == "" || len(pos) != 0 {
-			return usageErrorf("usage: qday anchor --sig FILE.sig --data FILE")
+			return usageErrorf("usage: forelock anchor --sig FILE.sig --data FILE")
 		}
 		e, err := anchor.SignatureEntry(*sig, *data, *label)
 		if err != nil {
@@ -62,7 +62,7 @@ func (c *cli) anchorCmd(args []string) error {
 		entries, paths = []log.Entry{e}, []string{pick(*out, *sig+".qproof")}
 	default:
 		if len(pos) != 1 {
-			return usageErrorf("usage: qday anchor FILE | --sig FILE.sig --data FILE | --git REV-RANGE")
+			return usageErrorf("usage: forelock anchor FILE | --sig FILE.sig --data FILE | --git REV-RANGE")
 		}
 		e, err := anchor.FileEntry(pos[0], *label)
 		if err != nil {
@@ -159,5 +159,5 @@ func (c *cli) reportAnchored(entries []log.Entry, bundles []*proof.Bundle, paths
 	if !pinned {
 		fmt.Fprintf(c.out, "Note: the log key was not pinned. Pass --pubkey log.pub to make anchoring fail if the log uses any other key.\n")
 	}
-	fmt.Fprintf(c.out, "Keep the proof file together with the original. Verify offline with: qday verify <file> <proof> --pubkey log.pub\n")
+	fmt.Fprintf(c.out, "Keep the proof file together with the original. Verify offline with: forelock verify <file> <proof> --pubkey log.pub\n")
 }

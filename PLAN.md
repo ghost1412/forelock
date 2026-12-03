@@ -1,4 +1,4 @@
-# Q-Day Kit — Project Plan
+# Forelock — Project Plan
 
 > Working name. "Q-Day" = the day RSA/ECC signatures become forgeable (by quantum computers or any other breakthrough).
 
@@ -12,7 +12,7 @@ On Q-Day:
 3. Nobody gets a public warning that it happened.
 4. Organisations can't switch fast enough.
 
-Q-Day Kit is a **post-Q-Day trust layer**: one open-source toolkit with four modules on a shared core.
+Forelock is a **post-Q-Day trust layer**: one open-source toolkit with four modules on a shared core.
 
 | Module | Problem | One-liner |
 |---|---|---|
@@ -67,8 +67,8 @@ Q-Day Kit is a **post-Q-Day trust layer**: one open-source toolkit with four mod
 ## 5. Repository layout
 
 ```
-qday-kit/
-  cmd/qday/            # single CLI binary: qday anchor | verify | log | (canary | claim | breaker later)
+forelock/
+  cmd/forelock/            # single CLI binary: forelock anchor | verify | log | (canary | claim | breaker later)
   pkg/hashing/
   pkg/merkle/
   pkg/pqsig/
@@ -95,13 +95,13 @@ qday-kit/
 
 ### Phase 1 — detailed MVP scope
 CLI commands:
-- `qday log init` — create a local log (generates ML-DSA-65 log key).
-- `qday log serve --addr :8080` — HTTP server: `POST /v1/entries`, `GET /v1/checkpoint`, `GET /v1/proof/{index}`, `GET /v1/consistency?old=&new=`.
-- `qday anchor <file>` — hash locally, submit (to local log or `--server`), write `<file>.qproof`.
-- `qday anchor --sig <file.sig> --data <file>` — anchor a detached signature (RSA/ECDSA/PGP) together with what it signs.
-- `qday anchor --git <rev-range>` — anchor commit hashes and their signatures.
-- `qday verify <file> <file.qproof> [--pubkey log.pub]` — fully offline verification.
-- `qday log verify` — check log integrity and checkpoint consistency.
+- `forelock log init` — create a local log (generates ML-DSA-65 log key).
+- `forelock log serve --addr :8080` — HTTP server: `POST /v1/entries`, `GET /v1/checkpoint`, `GET /v1/proof/{index}`, `GET /v1/consistency?old=&new=`.
+- `forelock anchor <file>` — hash locally, submit (to local log or `--server`), write `<file>.qproof`.
+- `forelock anchor --sig <file.sig> --data <file>` — anchor a detached signature (RSA/ECDSA/PGP) together with what it signs.
+- `forelock anchor --git <rev-range>` — anchor commit hashes and their signatures.
+- `forelock verify <file> <file.qproof> [--pubkey log.pub]` — fully offline verification.
+- `forelock log verify` — check log integrity and checkpoint consistency.
 
 Quality bar:
 - Unit tests for every package; RFC 6962 test vectors for Merkle proofs.

@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/qday-kit/qday/pkg/log"
-	"github.com/qday-kit/qday/pkg/pqsig"
-	"github.com/qday-kit/qday/pkg/proof"
+	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/proof"
 )
 
 // Submitter appends entries to a log and returns the signed checkpoint and a

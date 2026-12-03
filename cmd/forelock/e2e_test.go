@@ -38,13 +38,13 @@ type result struct {
 	stdout, err string
 }
 
-// qday runs one CLI invocation in-process.
-func qday(t *testing.T, args ...string) result {
+// forelock runs one CLI invocation in-process.
+func forelock(t *testing.T, args ...string) result {
 	t.Helper()
-	return qdayCtx(t, context.Background(), args...)
+	return forelockCtx(t, context.Background(), args...)
 }
 
-func qdayCtx(t *testing.T, ctx context.Context, args ...string) result {
+func forelockCtx(t *testing.T, ctx context.Context, args ...string) result {
 	t.Helper()
 	var out, errb syncBuffer
 	code := run(ctx, args, &out, &errb)
@@ -53,18 +53,18 @@ func qdayCtx(t *testing.T, ctx context.Context, args ...string) result {
 
 func mustOK(t *testing.T, args ...string) result {
 	t.Helper()
-	r := qday(t, args...)
+	r := forelock(t, args...)
 	if r.code != 0 {
-		t.Fatalf("qday %s: exit %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), r.code, r.stdout, r.err)
+		t.Fatalf("forelock %s: exit %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), r.code, r.stdout, r.err)
 	}
 	return r
 }
 
 func mustFail(t *testing.T, args ...string) result {
 	t.Helper()
-	r := qday(t, args...)
+	r := forelock(t, args...)
 	if r.code != 1 {
-		t.Fatalf("qday %s: exit %d, want 1\nstdout: %s\nstderr: %s", strings.Join(args, " "), r.code, r.stdout, r.err)
+		t.Fatalf("forelock %s: exit %d, want 1\nstdout: %s\nstderr: %s", strings.Join(args, " "), r.code, r.stdout, r.err)
 	}
 	return r
 }
@@ -277,10 +277,10 @@ func TestEndToEndDetachedSignature(t *testing.T) {
 		mustFail(t, "verify", "--sig", sig, "--data", data, p, "--pubkey", pub)
 	})
 	t.Run("usage", func(t *testing.T) {
-		if r := qday(t, "anchor", "--sig", sig, "--dir", logDir); r.code != 2 {
+		if r := forelock(t, "anchor", "--sig", sig, "--dir", logDir); r.code != 2 {
 			t.Errorf("--sig without --data: exit %d", r.code)
 		}
-		if r := qday(t, "verify", "--data", data, proofPath); r.code != 2 {
+		if r := forelock(t, "verify", "--data", data, proofPath); r.code != 2 {
 			t.Errorf("--data without --sig: exit %d", r.code)
 		}
 	})
@@ -351,7 +351,7 @@ func TestEndToEndGit(t *testing.T) {
 	})
 	t.Run("errors", func(t *testing.T) {
 		mustFail(t, "anchor", "--git", "no-such-ref", "--repo", repo, "--dir", logDir)
-		if r := qday(t, "anchor", "--git", "HEAD", "somefile", "--repo", repo, "--dir", logDir); r.code != 2 {
+		if r := forelock(t, "anchor", "--git", "HEAD", "somefile", "--repo", repo, "--dir", logDir); r.code != 2 {
 			t.Errorf("--git with a file: exit %d", r.code)
 		}
 		mustFail(t, "anchor", "--git", "HEAD", "--repo", repo, "--out-dir", proofs, "--dir", logDir) // would overwrite
@@ -442,13 +442,13 @@ func TestUsageErrors(t *testing.T) {
 		{"verify", "--nope"},
 		{"anchor", "--nope"},
 	} {
-		if r := qday(t, args...); r.code != 2 {
-			t.Errorf("qday %v: exit %d, want 2 (stderr %q)", args, r.code, r.err)
+		if r := forelock(t, args...); r.code != 2 {
+			t.Errorf("forelock %v: exit %d, want 2 (stderr %q)", args, r.code, r.err)
 		}
 	}
 	for _, args := range [][]string{{"help"}, {"version"}, {"anchor", "-h"}, {"verify", "-h"}, {"log", "init", "-h"}} {
-		if r := qday(t, args...); r.code != 0 {
-			t.Errorf("qday %v: exit %d, want 0", args, r.code)
+		if r := forelock(t, args...); r.code != 0 {
+			t.Errorf("forelock %v: exit %d, want 0", args, r.code)
 		}
 	}
 }

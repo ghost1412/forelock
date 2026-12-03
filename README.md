@@ -1,8 +1,8 @@
-# Q-Day Kit
+# Forelock
 
 **Every RSA signature ever made will become forgeable. Prove yours are real, before Q-Day.**
 
-Q-Day Kit is an open-source toolkit for the day RSA and elliptic-curve
+Forelock is an open-source toolkit for the day RSA and elliptic-curve
 signatures stop meaning anything. Its first module, **`anchor`**, produces
 evidence that a file, a detached signature or a git commit **already existed
 before Q-Day**, evidence that does not depend on RSA or ECC and that anyone can
@@ -13,13 +13,13 @@ check offline.
 
 ## What it is
 
-* `qday anchor` hashes an artifact **locally** (SHA-256 and SHA3-256) and
+* `forelock anchor` hashes an artifact **locally** (SHA-256 and SHA3-256) and
   submits only the digests to an append-only Merkle transparency log.
 * The log signs checkpoints (tree size, root hash, timestamp) with **ML-DSA-65**
   (FIPS 204), a post-quantum signature scheme.
 * You get a self-contained `.qproof` file: the entry, a Merkle inclusion proof
   and the signed checkpoint.
-* `qday verify` checks it **fully offline**: recompute the digests from your
+* `forelock verify` checks it **fully offline**: recompute the digests from your
   file, recompute the leaf, check the inclusion proof and the post-quantum
   signature, and compare the signer against a log key you trust.
 
@@ -27,7 +27,7 @@ check offline.
 
 When RSA or ECC falls, anything whose integrity rests on them can be forged
 after the fact, including old signatures and timestamps issued by classic
-timestamp authorities. Q-Day Kit relies only on primitives that are not broken
+timestamp authorities. Forelock relies only on primitives that are not broken
 by a quantum computer:
 
 * **Hash functions** (SHA-256, SHA3-256) bind the artifact to the log. Both are
@@ -47,31 +47,31 @@ You need Go 1.24 or later.
 
 ```sh
 # Build the single binary
-go build -o qday ./cmd/qday
+go build -o forelock ./cmd/forelock
 
-# 1. Create a log. This generates an ML-DSA-65 key in ./qday-log
-./qday log init
+# 1. Create a log. This generates an ML-DSA-65 key in ./forelock-log
+./forelock log init
 
 # 2. Anchor a file. Only its digests are submitted; this writes contract.txt.qproof
 echo "I, Alice, agree to the terms." > contract.txt
-./qday anchor contract.txt --pubkey qday-log/log.pub
+./forelock anchor contract.txt --pubkey forelock-log/log.pub
 
 # 3. Verify, fully offline, pinning the log key
-./qday verify contract.txt contract.txt.qproof --pubkey qday-log/log.pub
+./forelock verify contract.txt contract.txt.qproof --pubkey forelock-log/log.pub
 # VALID: contract.txt is covered by this proof ...
 
 # 4. Tamper with the file: verification fails with a non-zero exit status
 echo "I, Alice, agree to NOTHING." > forged.txt
-./qday verify forged.txt contract.txt.qproof --pubkey qday-log/log.pub
+./forelock verify forged.txt contract.txt.qproof --pubkey forelock-log/log.pub
 # FAILED: artifact does not match the proof: ...
 
 # 5. Audit the log itself: rebuild the tree, check every checkpoint and its consistency
-./qday log verify
+./forelock log verify
 ```
 
 `examples/demo.sh` runs this sequence in a temporary directory.
 
-Always pass `--pubkey`. Without it `qday verify` can only use the public key
+Always pass `--pubkey`. Without it `forelock verify` can only use the public key
 embedded in the proof file, which an attacker can forge along with everything
 else, and it says so loudly. Publish your `log.pub` (or at least its
 fingerprint) where verifiers can find it independently of the proofs.
@@ -82,22 +82,22 @@ fingerprint) where verifiers can find it independently of the proofs.
 echo "release payload" > release.tar.gz
 echo "stand-in for a real signature" > release.tar.gz.sig   # use your real .sig / .asc
 
-./qday anchor --sig release.tar.gz.sig --data release.tar.gz --pubkey qday-log/log.pub
-./qday verify --sig release.tar.gz.sig --data release.tar.gz release.tar.gz.sig.qproof --pubkey qday-log/log.pub
+./forelock anchor --sig release.tar.gz.sig --data release.tar.gz --pubkey forelock-log/log.pub
+./forelock verify --sig release.tar.gz.sig --data release.tar.gz release.tar.gz.sig.qproof --pubkey forelock-log/log.pub
 ```
 
 The signature and the data it covers are anchored together, both with both
-digests. The signature is treated as opaque bytes: `qday` does not check it, so
+digests. The signature is treated as opaque bytes: `forelock` does not check it, so
 verify it with its own tooling before anchoring.
 
 ### Git commits
 
 ```sh
 # Anchor every commit reachable from HEAD (any `git rev-list` range works, e.g. v1.0..HEAD)
-./qday anchor --git HEAD --repo . --out-dir qproofs --pubkey qday-log/log.pub
+./forelock anchor --git HEAD --repo . --out-dir qproofs --pubkey forelock-log/log.pub
 
 # Verify one commit against its proof
-./qday verify --git HEAD --repo . qproofs/$(git rev-parse HEAD).qproof --pubkey qday-log/log.pub
+./forelock verify --git HEAD --repo . qproofs/$(git rev-parse HEAD).qproof --pubkey forelock-log/log.pub
 ```
 
 Each commit's raw object, including its GPG, SSH or X.509 signature when
@@ -106,8 +106,8 @@ present, is hashed and logged.
 ### Run a log server
 
 ```sh
-./qday log serve --addr 127.0.0.1:8080          # POST /v1/entries, GET /v1/checkpoint, ...
-./qday anchor contract.txt --server http://127.0.0.1:8080 --pubkey qday-log/log.pub --force
+./forelock log serve --addr 127.0.0.1:8080          # POST /v1/entries, GET /v1/checkpoint, ...
+./forelock anchor contract.txt --server http://127.0.0.1:8080 --pubkey forelock-log/log.pub --force
 ```
 
 The server has no authentication in this phase; keep it on a trusted network or
@@ -125,11 +125,11 @@ behind a reverse proxy. The HTTP API is specified in
 
 The core is a Go library: `pkg/hashing`, `pkg/merkle` (RFC 6962 tree, inclusion
 and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof` and
-`pkg/anchor`. The module path is a placeholder: `github.com/qday-kit/qday`.
+`pkg/anchor`. The module path is a placeholder: `github.com/ghost1412/forelock`.
 
 ## Roadmap
 
-Q-Day Kit is four modules on one shared core.
+Forelock is four modules on one shared core.
 
 | Module | Problem | Status |
 |---|---|---|

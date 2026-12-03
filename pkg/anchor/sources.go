@@ -12,8 +12,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/qday-kit/qday/pkg/hashing"
-	"github.com/qday-kit/qday/pkg/log"
+	"github.com/ghost1412/forelock/pkg/hashing"
+	"github.com/ghost1412/forelock/pkg/log"
 )
 
 func artifactOf(path string) (log.Artifact, error) {

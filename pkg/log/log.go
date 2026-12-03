@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/qday-kit/qday/pkg/merkle"
-	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/merkle"
+	"github.com/ghost1412/forelock/pkg/pqsig"
 )
 
 // Files that make up a log directory.
@@ -50,7 +50,7 @@ func Init(dir, origin string) (*pqsig.PublicKey, error) {
 	}
 	pk := sk.Public()
 	if origin == "" {
-		origin = "qday-log/" + pk.Fingerprint()[:16]
+		origin = "forelock-log/" + pk.Fingerprint()[:16]
 	}
 	genesis, err := SignCheckpoint(sk, Checkpoint{
 		Origin:    origin,
@@ -188,7 +188,7 @@ func Open(dir string) (*Log, error) {
 		return nil, fmt.Errorf("%s contains no checkpoint", FileCheckpoints)
 	}
 	if err := l.checkLatest(); err != nil {
-		return nil, fmt.Errorf("log in %s is inconsistent (run `qday log verify`): %w", dir, err)
+		return nil, fmt.Errorf("log in %s is inconsistent (run `forelock log verify`): %w", dir, err)
 	}
 
 	if l.entries, err = os.OpenFile(entriesPath, os.O_WRONLY|os.O_APPEND, 0); err != nil {
@@ -380,7 +380,7 @@ func readConfig(dir string) (config, error) {
 	data, err := os.ReadFile(filepath.Join(dir, FileConfig))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return cfg, fmt.Errorf("no log found in %s (run `qday log init`)", dir)
+			return cfg, fmt.Errorf("no log found in %s (run `forelock log init`)", dir)
 		}
 		return cfg, err
 	}
