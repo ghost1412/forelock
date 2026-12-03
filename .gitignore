@@ -1,0 +1,5 @@
+/qday
+/qday-log/
+/qproofs/
+*.qproof
+!examples/*.qproof
