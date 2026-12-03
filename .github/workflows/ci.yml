@@ -25,7 +25,11 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
+      # The race run skips the slowest dual-signing tests, so the plain run
+      # below is what exercises them.
       - name: go test
+        run: go test ./...
+      - name: go test -race
         run: go test -race ./...
       - name: build
         run: go build -o forelock ./cmd/forelock
