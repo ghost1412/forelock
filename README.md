@@ -253,6 +253,8 @@ and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof`,
 
 ## Roadmap
 
+See [ROADMAP.md](ROADMAP.md) for all phases and where help is welcome.
+
 Forelock is four modules on one shared core.
 
 | Module | Problem | Status |
