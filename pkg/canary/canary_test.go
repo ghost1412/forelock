@@ -127,7 +127,8 @@ func TestParseSignalsStrict(t *testing.T) {
 	}
 }
 
-// The seed data shipped in the repository must always be valid.
+// The signals shipped in the repository must always be valid, and a signal
+// without a review date must be marked as needing review.
 func TestShippedSignalsAreValid(t *testing.T) {
 	s, err := ReadSignals("../../signals/signals.json")
 	if err != nil {
@@ -137,8 +138,11 @@ func TestShippedSignalsAreValid(t *testing.T) {
 		t.Errorf("%d seed signals, want 6 to 8", n)
 	}
 	for _, sg := range s.Signals {
-		if !sg.NeedsReview {
-			t.Errorf("seed signal %s is not marked needs_review", sg.ID)
+		if sg.LastReviewed == "" && !sg.NeedsReview {
+			t.Errorf("signal %s has no review date and is not marked needs_review", sg.ID)
+		}
+		if sg.NeedsReview && sg.LastReviewed != "" {
+			t.Errorf("signal %s is marked needs_review but has a review date", sg.ID)
 		}
 	}
 }

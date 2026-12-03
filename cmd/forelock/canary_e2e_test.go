@@ -11,7 +11,7 @@ import (
 const shippedSignals = "../../signals/signals.json"
 
 // reviewedSeed writes a copy of the shipped signals with every signal marked
-// as reviewed, so these tests do not depend on the review state of the real
+// as reviewed, all green except one watch, so these tests do not depend on the review state of the real
 // file (that state is covered by the canary package tests).
 func reviewedSeed(t *testing.T) string {
 	t.Helper()
@@ -23,8 +23,12 @@ func reviewedSeed(t *testing.T) string {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, sg := range doc["signals"].([]any) {
+	for i, sg := range doc["signals"].([]any) {
 		m := sg.(map[string]any)
+		m["status"] = "green"
+		if i == 0 {
+			m["status"] = "watch" // a single watch keeps the level GREEN
+		}
 		m["last_reviewed"] = "2026-12-03"
 		delete(m, "needs_review")
 	}
