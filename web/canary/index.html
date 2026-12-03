@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Forelock Canary</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap">
+  <p class="brand">Forelock <span>canary</span></p>
+  <h1>Are RSA and elliptic-curve signatures still considered safe?</h1>
+  <p class="lede">A public, signed summary of human-curated signals. It only reports what public sources say; it never tests, attacks or factors anything.</p>
+</header>
+
+<main class="wrap">
+  <p class="disclaimer" role="note">
+    <strong>Informational only, not a guarantee.</strong>
+    Signals are written and reviewed by project maintainers and may be incomplete or out of date.
+    Verify at the linked sources, and do not use this page as the only input to a security decision.
+  </p>
+
+  <noscript><p class="notice">This page needs JavaScript to display the feed. The raw data is in <a href="feed.json">feed.json</a>.</p></noscript>
+
+  <section id="status" class="level level-loading" aria-live="polite" aria-labelledby="level-heading">
+    <h2 id="level-heading" class="visually-hidden">Overall level</h2>
+    <p class="level-word" id="level-word">Loading</p>
+    <p class="level-text" id="level-text">Fetching the signed feed.</p>
+    <p class="meta" id="level-meta"></p>
+  </section>
+
+  <p id="problem" class="notice problem" role="alert" hidden></p>
+
+  <section aria-labelledby="signals-heading">
+    <h2 id="signals-heading">Signals</h2>
+    <p class="hint" id="rules">Rules: any alert gives ALERT; otherwise two or more watch give WATCH; otherwise GREEN.</p>
+    <ul id="signals" class="signals"></ul>
+  </section>
+
+  <section aria-labelledby="verify-heading">
+    <h2 id="verify-heading">Verify this feed yourself</h2>
+    <p>This page does not check the signature in your browser. The feed is signed with ML-DSA-65; check it with the command line tool, pinning the public key you obtained from a channel you trust (for example the project repository), not from this site alone.</p>
+    <dl class="key">
+      <dt>Signing key fingerprint (SHA-256)</dt>
+      <dd><code id="fingerprint">unknown</code></dd>
+      <dt>Feed generated</dt>
+      <dd id="generated">unknown</dd>
+    </dl>
+    <div class="snippet">
+      <pre><code id="snippet">forelock canary verify feed.json --pubkey canary.pub</code></pre>
+      <button type="button" id="copy" hidden>Copy</button>
+    </div>
+    <p class="hint">Download <a href="feed.json">feed.json</a>
+      and <a href="canary.pub">canary.pub</a>, then compare the fingerprint above with the one published in the repository.
+      A feed that fails verification must not be trusted.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Part of Forelock. See the canary documentation in the repository (docs/canary.md) for the signal schema, the aggregation rules and the signed format.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
