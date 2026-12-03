@@ -11,6 +11,10 @@ type KeyInfo struct {
 	Fingerprint string `json:"key_fingerprint"`
 	// PublicKey is the raw ML-DSA-65 public key (base64 in JSON).
 	PublicKey []byte `json:"public_key"`
+	// SLHFingerprint and SLHPublicKey are set only if the log also signs
+	// checkpoints with SLH-DSA-SHAKE-128s (dual mode).
+	SLHFingerprint string `json:"slh_key_fingerprint,omitempty"`
+	SLHPublicKey   []byte `json:"slh_public_key,omitempty"`
 }
 
 // Receipt proves that the entry at Index is included in the tree committed

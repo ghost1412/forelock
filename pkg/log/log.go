@@ -22,6 +22,8 @@ const (
 	FilePub         = "log.pub"           // public key to publish
 	FileEntries     = "entries.jsonl"     // one JSON entry per line, append-only
 	FileCheckpoints = "checkpoints.jsonl" // one signed checkpoint per line, append-only
+	FileSLHKey      = "slh.key"           // optional SLH-DSA private key (mode 0600); its presence turns on dual signing
+	FileSLHPub      = "slh.pub"           // optional SLH-DSA public key to publish
 )
 
 // MaxBatch is the largest number of entries accepted by one Append call.
@@ -38,54 +40,168 @@ type config struct {
 // and a signed checkpoint for the empty tree. If origin is empty one is
 // derived from the key fingerprint. It refuses to touch an existing log.
 func Init(dir, origin string) (*pqsig.PublicKey, error) {
+	pk, _, err := initLog(dir, origin, false)
+	return pk, err
+}
+
+// InitDual is like Init but also creates an SLH-DSA-SHAKE-128s key, and every
+// checkpoint of the log, the first one included, is signed with both keys.
+func InitDual(dir, origin string) (*pqsig.PublicKey, *pqsig.SLHPublicKey, error) {
+	return initLog(dir, origin, true)
+}
+
+func initLog(dir, origin string, dual bool) (*pqsig.PublicKey, *pqsig.SLHPublicKey, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, FileConfig)); err == nil {
-		return nil, fmt.Errorf("a log already exists in %s", dir)
+		return nil, nil, fmt.Errorf("a log already exists in %s", dir)
 	}
 	sk, err := pqsig.GenerateKey()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pk := sk.Public()
 	if origin == "" {
 		origin = "forelock-log/" + pk.Fingerprint()[:16]
 	}
-	genesis, err := SignCheckpoint(sk, Checkpoint{
+	genesisCP := Checkpoint{
 		Origin:    origin,
 		RootHash:  merkle.EmptyRoot(),
 		Timestamp: time.Now().UTC().Truncate(time.Second),
-	})
+	}
+	var (
+		genesis SignedCheckpoint
+		slhSK   *pqsig.SLHPrivateKey
+		slhPK   *pqsig.SLHPublicKey
+	)
+	if dual {
+		if slhSK, err = pqsig.GenerateSLHKey(); err != nil {
+			return nil, nil, err
+		}
+		slhPK = slhSK.Public()
+		genesis, err = SignCheckpointDual(sk, slhSK, genesisCP)
+	} else {
+		genesis, err = SignCheckpoint(sk, genesisCP)
+	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	line, err := json.Marshal(genesis)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg, err := json.Marshal(config{Version: formatVersion, Origin: origin})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if err := pqsig.WritePrivateKeyFile(filepath.Join(dir, FileKey), sk); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := pqsig.WritePublicKeyFile(filepath.Join(dir, FilePub), pk); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if dual {
+		if err := pqsig.WriteSLHPrivateKeyFile(filepath.Join(dir, FileSLHKey), slhSK); err != nil {
+			return nil, nil, err
+		}
+		if err := pqsig.WriteSLHPublicKeyFile(filepath.Join(dir, FileSLHPub), slhPK); err != nil {
+			return nil, nil, err
+		}
 	}
 	if err := writeFile(filepath.Join(dir, FileEntries), nil); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := writeFile(filepath.Join(dir, FileCheckpoints), append(line, '\n')); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The config file is written last: its presence marks a complete log.
 	if err := writeFile(filepath.Join(dir, FileConfig), append(cfg, '\n')); err != nil {
+		return nil, nil, err
+	}
+	return pk, slhPK, syncDir(dir)
+}
+
+// Upgrade turns an existing single-key log into a dual-signing one without
+// rewriting its history: it creates an SLH-DSA-SHAKE-128s key (slh.key,
+// slh.pub) and appends one new checkpoint, dual-signed, for the current tree.
+// Every earlier checkpoint stays exactly as it was (ML-DSA only); every later
+// one carries both signatures. The log must not be open elsewhere.
+//
+// Upgrade is safe to repeat after a crash: key files already written are
+// reused, and it fails with an error if the log is already dual.
+func Upgrade(dir string) (*pqsig.SLHPublicKey, error) {
+	if _, err := readConfig(dir); err != nil {
 		return nil, err
 	}
-	return pk, syncDir(dir)
+	keyPath, pubPath := filepath.Join(dir, FileSLHKey), filepath.Join(dir, FileSLHPub)
+	var slhSK *pqsig.SLHPrivateKey
+	if _, err := os.Stat(keyPath); err == nil {
+		// Resume an interrupted upgrade, or refuse a finished one.
+		if last, err := lastCheckpoint(dir); err != nil {
+			return nil, err
+		} else if last.IsDual() {
+			return nil, fmt.Errorf("the log in %s already signs checkpoints with both keys", dir)
+		}
+		if slhSK, err = pqsig.ReadSLHPrivateKeyFile(keyPath); err != nil {
+			return nil, fmt.Errorf("reading %s: %w", FileSLHKey, err)
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(pubPath); err == nil {
+			return nil, fmt.Errorf("%s exists without %s; refusing to guess which key to use", FileSLHPub, FileSLHKey)
+		}
+		if slhSK, err = pqsig.GenerateSLHKey(); err != nil {
+			return nil, err
+		}
+		if err := pqsig.WriteSLHPrivateKeyFile(keyPath, slhSK); err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, err
+	}
+	if _, err := os.Stat(pubPath); errors.Is(err, os.ErrNotExist) {
+		if err := pqsig.WriteSLHPublicKeyFile(pubPath, slhSK.Public()); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	} else if pub, err := pqsig.ReadSLHPublicKeyFile(pubPath); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", FileSLHPub, err)
+	} else if !pub.Equal(slhSK.Public()) {
+		return nil, fmt.Errorf("%s does not match %s", FileSLHKey, FileSLHPub)
+	}
+	if err := syncDir(dir); err != nil {
+		return nil, err
+	}
+	// Opening a log that has slh.key but a single-signed latest checkpoint
+	// appends the dual-signed checkpoint.
+	l, err := Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.Close(); err != nil {
+		return nil, err
+	}
+	return slhSK.Public(), nil
+}
+
+// lastCheckpoint returns the last stored checkpoint of the log in dir.
+func lastCheckpoint(dir string) (SignedCheckpoint, error) {
+	var last SignedCheckpoint
+	found := false
+	err := readLines(filepath.Join(dir, FileCheckpoints), func(n int, line []byte) error {
+		cp, err := decodeCheckpoint(line)
+		if err != nil {
+			return fmt.Errorf("%s line %d: %w", FileCheckpoints, n, err)
+		}
+		last, found = cp, true
+		return nil
+	})
+	if err == nil && !found {
+		err = fmt.Errorf("%s contains no checkpoint", FileCheckpoints)
+	}
+	return last, err
 }
 
 func writeFile(path string, data []byte) error {
@@ -122,6 +238,8 @@ type Log struct {
 	origin string
 	sk     *pqsig.PrivateKey
 	pk     *pqsig.PublicKey
+	slhSK  *pqsig.SLHPrivateKey // nil unless the log signs with both keys
+	slhPK  *pqsig.SLHPublicKey
 	now    func() time.Time
 
 	mu          sync.Mutex
@@ -147,6 +265,9 @@ func Open(dir string) (*Log, error) {
 		return nil, fmt.Errorf("reading log key: %w", err)
 	}
 	l := &Log{origin: cfg.Origin, sk: sk, pk: sk.Public(), now: time.Now}
+	if err := l.loadSLHKey(dir); err != nil {
+		return nil, err
+	}
 
 	entriesPath := filepath.Join(dir, FileEntries)
 	entriesSize, err := repairTail(entriesPath)
@@ -201,13 +322,39 @@ func Open(dir string) (*Log, error) {
 	}
 	l.cpSize = cpSize
 
-	if l.latest.TreeSize < l.tree.Size() {
+	// Sign a new checkpoint if entries are not covered yet, or if the log is in
+	// dual mode but its latest checkpoint is single-signed (a log that was just
+	// upgraded, or whose upgrade was interrupted).
+	if l.latest.TreeSize < l.tree.Size() || (l.slhSK != nil && !l.latest.IsDual()) {
 		if err := l.signCheckpointLocked(); err != nil {
 			l.Close()
 			return nil, err
 		}
 	}
 	return l, nil
+}
+
+// loadSLHKey loads the optional SLH-DSA key. A log with slh.key signs every
+// new checkpoint with both keys; a latest checkpoint that is dual-signed
+// while the key is missing is an error, never a silent downgrade.
+func (l *Log) loadSLHKey(dir string) error {
+	sk, err := pqsig.ReadSLHPrivateKeyFile(filepath.Join(dir, FileSLHKey))
+	switch {
+	case err == nil:
+		pub, err := pqsig.ReadSLHPublicKeyFile(filepath.Join(dir, FileSLHPub))
+		if err != nil {
+			return fmt.Errorf("reading %s: %w (run `forelock log upgrade --dual` to repair an interrupted upgrade)", FileSLHPub, err)
+		}
+		if !pub.Equal(sk.Public()) {
+			return fmt.Errorf("%s does not match %s", FileSLHKey, FileSLHPub)
+		}
+		l.slhSK, l.slhPK = sk, pub
+		return nil
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("reading SLH-DSA key: %w", err)
+	}
 }
 
 // checkLatest verifies that the last stored checkpoint matches the tree
@@ -226,8 +373,21 @@ func (l *Log) checkLatest() error {
 	if root != l.latest.RootHash {
 		return errors.New("latest checkpoint root does not match the stored entries")
 	}
-	return l.latest.Verify(l.pk)
+	if err := l.latest.Verify(l.pk); err != nil {
+		return err
+	}
+	if l.latest.IsDual() {
+		if l.slhPK == nil {
+			return fmt.Errorf("the latest checkpoint is dual-signed but %s is missing: refusing to continue single-signed", FileSLHKey)
+		}
+		return l.latest.VerifySLH(l.slhPK)
+	}
+	return nil
 }
+
+// Dual reports whether the log signs checkpoints with both ML-DSA-65 and
+// SLH-DSA-SHAKE-128s.
+func (l *Log) Dual() bool { return l.slhSK != nil }
 
 // Close releases the log's files.
 func (l *Log) Close() error {
@@ -241,7 +401,11 @@ func (l *Log) Origin() string { return l.origin }
 
 // KeyInfo returns the log's public key and its fingerprint.
 func (l *Log) KeyInfo() KeyInfo {
-	return KeyInfo{Fingerprint: l.pk.Fingerprint(), PublicKey: l.pk.Bytes()}
+	ki := KeyInfo{Fingerprint: l.pk.Fingerprint(), PublicKey: l.pk.Bytes()}
+	if l.slhPK != nil {
+		ki.SLHFingerprint, ki.SLHPublicKey = l.slhPK.Fingerprint(), l.slhPK.Bytes()
+	}
+	return ki
 }
 
 // Checkpoint returns the latest signed checkpoint.
@@ -311,9 +475,13 @@ func (l *Log) signCheckpointLocked() error {
 	if ts.Before(l.latest.Timestamp) {
 		ts = l.latest.Timestamp
 	}
-	cp, err := SignCheckpoint(l.sk, Checkpoint{
-		Origin: l.origin, TreeSize: l.tree.Size(), RootHash: root, Timestamp: ts,
-	})
+	c := Checkpoint{Origin: l.origin, TreeSize: l.tree.Size(), RootHash: root, Timestamp: ts}
+	var cp SignedCheckpoint
+	if l.slhSK != nil {
+		cp, err = SignCheckpointDual(l.sk, l.slhSK, c)
+	} else {
+		cp, err = SignCheckpoint(l.sk, c)
+	}
 	if err != nil {
 		return err
 	}
