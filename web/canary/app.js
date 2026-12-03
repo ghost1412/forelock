@@ -8,14 +8,16 @@
   var LEVEL_TEXT = {
     GREEN: "No signal currently reports evidence that RSA or elliptic-curve cryptography has been broken.",
     WATCH: "Several signals are developing. Plan your migration; nothing is broken yet.",
-    ALERT: "A signal reports credible evidence that a deployed scheme is weakening. Read the signal and its sources."
+    ALERT: "A signal reports credible evidence that a deployed scheme is weakening. Read the signal and its sources.",
+    UNREVIEWED: "Draft. No maintainer has confirmed these signals against their sources yet, so this is not an assessment of whether RSA or elliptic-curve cryptography is safe."
   };
   var STATUS_ORDER = { alert: 0, watch: 1, green: 2 };
 
   var $ = function (id) { return document.getElementById(id); };
 
   // Mirrors pkg/canary.Aggregate: any alert (or unknown status) gives ALERT,
-  // otherwise two or more watch give WATCH, otherwise GREEN.
+  // otherwise two or more watch give WATCH, otherwise any unreviewed signal
+  // gives UNREVIEWED, otherwise GREEN.
   function aggregate(signals) {
     var watch = 0;
     for (var i = 0; i < signals.length; i++) {
@@ -23,7 +25,11 @@
       if (s === "watch") { watch++; }
       else if (s !== "green") { return "ALERT"; }
     }
-    return watch >= 2 ? "WATCH" : "GREEN";
+    if (watch >= 2) { return "WATCH"; }
+    for (var j = 0; j < signals.length; j++) {
+      if (signals[j].needs_review || !signals[j].last_reviewed) { return "UNREVIEWED"; }
+    }
+    return "GREEN";
   }
 
   function el(tag, className, text) {
@@ -106,7 +112,7 @@
       level = "ALERT";
     }
     var unreviewed = feed.signals.filter(function (sg) { return sg.needs_review || !sg.last_reviewed; }).length;
-    var draftNote = unreviewed ? " " + unreviewed + " of " + feed.signals.length + " signals are unreviewed drafts, so treat this level as provisional." : "";
+    var draftNote = unreviewed && level !== "UNREVIEWED" ? " " + unreviewed + " of " + feed.signals.length + " signals are unreviewed drafts, so treat this level as provisional." : (unreviewed ? " " + unreviewed + " of " + feed.signals.length + " signals are unreviewed drafts." : "");
     setLevel(level, LEVEL_TEXT[level], "Feed generated " + generated.toISOString().replace(".000Z", "Z") + ". " + feed.signals.length + " signals." + draftNote);
 
     var list = $("signals");
@@ -123,7 +129,7 @@
       var n = $("problem");
       if (n.hidden) {
         // The curation notice travels with the signed feed.
-        $("rules").textContent = "Rules: any alert gives ALERT; otherwise two or more watch give WATCH; otherwise GREEN. " + feed.notice;
+        $("rules").textContent = "Rules: any alert gives ALERT; otherwise two or more watch give WATCH; otherwise any unreviewed signal gives UNREVIEWED; otherwise GREEN. " + feed.notice;
       }
     }
   }

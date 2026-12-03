@@ -3,7 +3,7 @@
 The canary is a **signed public status feed** about whether RSA and
 elliptic-curve cryptography are still considered safe. It answers one question,
 "is anything in the public record telling us to hurry?", in one word:
-`GREEN`, `WATCH` or `ALERT`.
+`GREEN`, `WATCH`, `ALERT`, or `UNREVIEWED` while the signals are drafts.
 
 It is **observational only**. It does not test, attack, factor or measure
 anything. Every signal is a short statement written and reviewed by project
@@ -88,6 +88,7 @@ The level is a pure function of the signal statuses
 |---|---|
 | any signal is `alert` (or has an unknown status) | `ALERT` |
 | otherwise, two or more signals are `watch` | `WATCH` |
+| otherwise, any signal is unreviewed (`needs_review` set, or no `last_reviewed`) | `UNREVIEWED` |
 | otherwise | `GREEN` |
 
 So a single `watch` is displayed prominently on its signal but does not move the

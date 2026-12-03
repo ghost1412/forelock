@@ -170,7 +170,7 @@ behind a reverse proxy. The HTTP API is specified in
 ## The canary
 
 A signed public status feed about whether RSA and elliptic-curve cryptography are
-still considered safe: `GREEN`, `WATCH` or `ALERT`. It only aggregates
+still considered safe: `GREEN`, `WATCH` or `ALERT` (or `UNREVIEWED` while the signals are drafts). It only aggregates
 **public, human-curated facts** with links to the sources; it never tests,
 attacks or factors anything, and it is informational, not a guarantee.
 
@@ -186,7 +186,7 @@ python3 -m http.server -d web/canary 8000     # open http://127.0.0.1:8000
 ```
 
 The level is a documented pure function of the signal statuses (any alert gives
-ALERT; two or more watch give WATCH; otherwise GREEN). **The shipped signals are
+ALERT; two or more watch give WATCH; any unreviewed signal gives UNREVIEWED; otherwise GREEN). **The shipped signals are
 seed entries that still need maintainer review**; each is marked as such. See
 [docs/canary.md](docs/canary.md) for the schema, the signed format, publishing
 to GitHub Pages and the (research-only) tripwire idea.

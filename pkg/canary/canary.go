@@ -43,6 +43,10 @@ const (
 	LevelGreen Level = "GREEN"
 	LevelWatch Level = "WATCH"
 	LevelAlert Level = "ALERT"
+	// LevelUnreviewed means at least one signal has not been confirmed by a
+	// maintainer, so the canary makes no assessment. It replaces GREEN, never
+	// WATCH or ALERT.
+	LevelUnreviewed Level = "UNREVIEWED"
 )
 
 // Limits on curated text (they keep the feed small and the canonical form
@@ -196,6 +200,9 @@ func checkText(what, s string, max int, emptyOK bool) error {
 //
 //   - any signal in alert makes the level ALERT;
 //   - otherwise two or more signals in watch make it WATCH;
+//   - otherwise, if any signal is unreviewed (needs_review set or no review
+//     date), it is UNREVIEWED: a canary built on unconfirmed statements must
+//     not read GREEN;
 //   - otherwise it is GREEN (including exactly one signal in watch: a single
 //     developing item is shown on the dashboard but does not move the level).
 //
@@ -215,8 +222,16 @@ func Aggregate(signals []Signal) Level {
 	if watch >= 2 {
 		return LevelWatch
 	}
+	for _, s := range signals {
+		if s.Unreviewed() {
+			return LevelUnreviewed
+		}
+	}
 	return LevelGreen
 }
+
+// Unreviewed reports whether no maintainer has confirmed the signal yet.
+func (sg Signal) Unreviewed() bool { return sg.NeedsReview || sg.LastReviewed == "" }
 
 // Stale returns the IDs of signals last reviewed more than StaleAfter before now.
 func Stale(signals []Signal, now time.Time) []string {

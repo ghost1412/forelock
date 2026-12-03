@@ -79,6 +79,8 @@ h2 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
 .level-green .level-word::before { content: "\2713"; }
 .level-watch { background: var(--watch-bg); border-color: var(--watch); color: var(--watch); }
 .level-watch .level-word::before { content: "\25B2"; }
+.level-unreviewed { background: var(--neutral-bg); border-color: var(--muted); color: var(--fg); }
+.level-unreviewed .level-word::before { content: "\2022"; }
 .level-alert { background: var(--alert-bg); border-color: var(--alert); color: var(--alert); }
 .level-alert .level-word::before { content: "\2715"; }
 .level .meta { color: inherit; opacity: 0.85; }

@@ -55,7 +55,7 @@ func (c *cli) canaryStatus(args []string) error {
 // printLevel prints the overall level and one line per signal.
 func (c *cli) printLevel(level canary.Level, signals []canary.Signal, now time.Time) {
 	fmt.Fprintf(c.out, "Canary level: %s\n", level)
-	fmt.Fprintln(c.out, "  rules: any alert -> ALERT; otherwise two or more watch -> WATCH; otherwise GREEN")
+	fmt.Fprintln(c.out, "  rules: any alert -> ALERT; otherwise two or more watch -> WATCH; any unreviewed signal -> UNREVIEWED; otherwise GREEN")
 	stale := map[string]bool{}
 	for _, id := range canary.Stale(signals, now) {
 		stale[id] = true

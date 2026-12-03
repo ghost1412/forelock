@@ -1,19 +1,50 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-const seedSignals = "../../signals/signals.json"
+const shippedSignals = "../../signals/signals.json"
+
+// reviewedSeed writes a copy of the shipped signals with every signal marked
+// as reviewed, so these tests do not depend on the review state of the real
+// file (that state is covered by the canary package tests).
+func reviewedSeed(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(shippedSignals)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, sg := range doc["signals"].([]any) {
+		m := sg.(map[string]any)
+		m["last_reviewed"] = "2026-12-03"
+		delete(m, "needs_review")
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "signals.json")
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func TestCanaryCLI(t *testing.T) {
 	dir := t.TempDir()
+	seedSignals := reviewedSeed(t)
 
 	r := mustOK(t, "canary", "status", "--file", seedSignals)
-	if !strings.Contains(r.stdout, "Canary level: GREEN") || !strings.Contains(r.stdout, "needs maintainer review") {
+	if !strings.Contains(r.stdout, "Canary level: GREEN") {
 		t.Fatalf("status:\n%s", r.stdout)
 	}
 

@@ -77,7 +77,7 @@ func (f *Feed) Canonical() ([]byte, error) {
 		return nil, err
 	}
 	switch f.Level {
-	case LevelGreen, LevelWatch, LevelAlert:
+	case LevelGreen, LevelWatch, LevelAlert, LevelUnreviewed:
 	default:
 		return nil, fmt.Errorf("invalid level %q", f.Level)
 	}

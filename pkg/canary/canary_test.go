@@ -14,6 +14,23 @@ func sig(id string, st Status) Signal {
 		Summary: "summary", Sources: []string{"https://example.org/" + id}, LastReviewed: "2026-11-01"}
 }
 
+func TestAggregateUnreviewedNeverGreen(t *testing.T) {
+	d := sig("d", Green)
+	d.LastReviewed, d.NeedsReview = "", true
+	if got := Aggregate([]Signal{sig("a", Green), d}); got != LevelUnreviewed {
+		t.Fatalf("unreviewed draft gave %s, want UNREVIEWED", got)
+	}
+	if got := Aggregate([]Signal{sig("a", Alert), d}); got != LevelAlert {
+		t.Fatalf("alert must not be hidden by drafts, got %s", got)
+	}
+	if got := Aggregate([]Signal{sig("a", Watch), sig("b", Watch), d}); got != LevelWatch {
+		t.Fatalf("two watch must still show WATCH, got %s", got)
+	}
+	if got := Aggregate([]Signal{sig("a", Green), sig("b", Green)}); got != LevelGreen {
+		t.Fatalf("all reviewed gave %s, want GREEN", got)
+	}
+}
+
 func TestAggregate(t *testing.T) {
 	g, w, a := Green, Watch, Alert
 	cases := []struct {
