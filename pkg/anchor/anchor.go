@@ -1,0 +1,66 @@
+package anchor
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/qday-kit/qday/pkg/log"
+	"github.com/qday-kit/qday/pkg/pqsig"
+	"github.com/qday-kit/qday/pkg/proof"
+)
+
+// Submitter appends entries to a log and returns the signed checkpoint and a
+// receipt per entry. Implementations: LocalSubmitter and Client.
+type Submitter interface {
+	Submit(ctx context.Context, entries []log.Entry) (*log.Result, error)
+}
+
+// LocalSubmitter submits to a log opened in this process.
+type LocalSubmitter struct{ Log *log.Log }
+
+// Submit implements Submitter.
+func (s LocalSubmitter) Submit(_ context.Context, entries []log.Entry) (*log.Result, error) {
+	return s.Log.Append(entries)
+}
+
+// Options configures Anchor.
+type Options struct {
+	// TrustedKey, if set, pins the log key: anchoring fails unless the log
+	// signs with it. Strongly recommended for remote logs.
+	TrustedKey *pqsig.PublicKey
+	// EmbedKey stores the log's public key in each bundle.
+	EmbedKey bool
+}
+
+// Anchor submits entries (in chunks of at most log.MaxBatch) and returns one
+// bundle per entry, in order. Every bundle is verified before it is returned,
+// so a log or server that returns a bogus receipt is caught immediately
+// rather than when the evidence is needed.
+func Anchor(ctx context.Context, s Submitter, entries []log.Entry, opts Options) ([]*proof.Bundle, error) {
+	bundles := make([]*proof.Bundle, 0, len(entries))
+	for start := 0; start < len(entries); start += log.MaxBatch {
+		chunk := entries[start:min(start+log.MaxBatch, len(entries))]
+		res, err := s.Submit(ctx, chunk)
+		if err != nil {
+			return nil, err
+		}
+		if len(res.Receipts) != len(chunk) {
+			return nil, fmt.Errorf("log returned %d receipts for %d entries", len(res.Receipts), len(chunk))
+		}
+		for i, e := range chunk {
+			b, err := proof.New(e, res, i, opts.EmbedKey)
+			if err != nil {
+				return nil, err
+			}
+			// Check against the key the log just used, even if it is not
+			// going to be embedded.
+			check := *b
+			check.LogKey.PublicKey = res.PublicKey
+			if _, err := proof.Verify(&check, proof.ExpectFromEntry(e), proof.Options{TrustedKey: opts.TrustedKey}); err != nil {
+				return nil, fmt.Errorf("log returned an invalid proof for entry %d: %w", start+i, err)
+			}
+			bundles = append(bundles, b)
+		}
+	}
+	return bundles, nil
+}
