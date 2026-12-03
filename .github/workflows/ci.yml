@@ -33,6 +33,7 @@ jobs:
         run: |
           examples/demo.sh ./forelock
           examples/demo-witnesses.sh ./forelock
+          examples/demo-ots.sh ./forelock
       - name: action script smoke test
         run: |
           set -euo pipefail

@@ -20,9 +20,17 @@ func (c *cli) verifyCmd(args []string) error {
 	var witnessKeys multiFlag
 	fs.Var(&witnessKeys, "witness-key", "trusted witness public key file (repeatable); use with --quorum")
 	quorum := fs.Int("quorum", 0, "require at least K distinct trusted witnesses to have cosigned the checkpoint")
+	otsPath := fs.String("ots", "", "also check that this OpenTimestamps .ots file stamps the proof's checkpoint")
+	var otsRoots, otsHeaders multiFlag
+	fs.Var(&otsRoots, "bitcoin-merkle-root", "with --ots: merkle root of the Bitcoin block (64 hex), optionally HEIGHT:HEX; repeatable")
+	fs.Var(&otsHeaders, "block-header-file", "with --ots: file with a Bitcoin block header from your own node; repeatable")
+	otsExplorer := fs.String("explorer", "", "with --ots: Esplora-compatible block explorer API URL (adds trust in that service)")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
+	}
+	if *otsPath == "" && (len(otsRoots) > 0 || len(otsHeaders) > 0 || *otsExplorer != "") {
+		return usageErrorf("--bitcoin-merkle-root, --block-header-file and --explorer need --ots FILE")
 	}
 	if *quorum < 0 {
 		return usageErrorf("--quorum must not be negative")
@@ -89,6 +97,9 @@ func (c *cli) verifyCmd(args []string) error {
 		return c.verifyFailed(err)
 	}
 	c.reportVerified(subject, res, *pubkey, len(bundle.Cosignatures))
+	if *otsPath != "" {
+		return c.verifyOTS(*otsPath, res.Checkpoint, otsRoots, otsHeaders, *otsExplorer)
+	}
 	return nil
 }
 

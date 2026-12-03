@@ -42,6 +42,12 @@ Usage:
   forelock feed append --server URL --pubkey FILE       append the log's latest checkpoint to checkpoints-feed/
   forelock feed verify FILE --pubkey FILE               audit a checkpoint feed file
 
+  forelock ots stamp [CHECKPOINT_FILE | --dir DIR]      timestamp the latest checkpoint with OpenTimestamps (third-party calendars)
+  forelock ots upgrade FILE.ots|DIR ...                 fetch completed proofs from the calendars
+  forelock ots verify FILE.ots [--checkpoint FILE]      recompute the hash path; Bitcoin is only confirmed with
+                      [--block-header-file F | --bitcoin-merkle-root HEX | --explorer URL]   data you supply
+  forelock verify ... --ots FILE.ots                    also check an .ots stamps the proof's checkpoint
+
   forelock canary status [--file signals/signals.json]  show the canary level and signals
   forelock canary keygen [--out-dir DIR]                create a feed signing key (ML-DSA-65)
   forelock canary sign --key FILE [--out feed.json]     sign the signals into a feed
@@ -116,6 +122,8 @@ func (c *cli) dispatch(args []string) error {
 		return c.feedCmd(args[1:])
 	case "canary":
 		return c.canaryCmd(args[1:])
+	case "ots":
+		return c.otsCmd(args[1:])
 	case "version", "--version":
 		fmt.Fprintln(c.out, "forelock", version)
 		return nil
