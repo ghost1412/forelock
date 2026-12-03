@@ -3,3 +3,6 @@
 /qproofs/
 *.qproof
 !examples/*.qproof
+!pkg/proof/testdata/*.qproof
+web/canary/feed.json
+_site/
