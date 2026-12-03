@@ -26,6 +26,7 @@ The phases below are built in order. A phase starts only after the previous one 
 - Canary: a signed status feed and a public dashboard
 - GitHub Action for anchoring releases and commits
 - Pre-built release binaries
+- Dual signing of log checkpoints with ML-DSA-65 and SLH-DSA-SHAKE-128s (optional, built and tested; proof format version 3). Future work: dual-signed witness cosignatures and canary feed, key rotation
 
 The GitHub Action and the release and Pages workflows have not yet run on GitHub, and the canary's signals still need a maintainer's spot-check (one is unreviewed).
 

@@ -1,4 +1,4 @@
-# Forelock formats (versions 1 and 2)
+# Forelock formats (versions 1, 2 and 3)
 
 This document is the exact specification of everything a third party needs to
 verify a Forelock proof without using any Forelock code: the entry and
@@ -7,8 +7,10 @@ the on-disk log layout and the HTTP API.
 
 Version 2 of the proof bundle adds witness cosignatures (sections 10 to 12).
 Version 1 bundles stay valid and verifiable: they simply carry no
-cosignatures. Everything in sections 1 to 9 applies to both versions unless
-stated.
+cosignatures. Version 3 adds an optional second checkpoint signature,
+SLH-DSA, made by a log in dual-signing mode (section 14). Versions 1 and 2
+verify exactly as before. Everything in sections 1 to 9 applies to all
+versions unless stated.
 
 All primitives are standard:
 
@@ -19,6 +21,7 @@ All primitives are standard:
 | Checkpoint signature | ML-DSA-65 (FIPS 204), with a context string |
 | Key fingerprint | SHA-256 of the raw public key |
 | Witness cosignature | ML-DSA-65 (FIPS 204), with its own context string |
+| Second checkpoint signature (optional, version 3) | SLH-DSA-SHAKE-128s (FIPS 205), with its own context string |
 
 Conventions: "hex" means lowercase hexadecimal; "base64" means standard base64
 with padding (RFC 4648 section 4); all JSON is UTF-8.
@@ -208,14 +211,16 @@ A `.qproof` file is a single JSON document:
 
 | Field | Meaning |
 |---|---|
-| `format`, `version` | must be `"forelock-proof"` and `1` or `2`. Readers reject other values and unknown fields. |
+| `format`, `version` | must be `"forelock-proof"` and `1`, `2` or `3`. Readers reject other values and unknown fields. |
 | `entry` | the logged entry (section 2) |
 | `leaf_index` | position of the entry's leaf in the tree |
 | `inclusion_proof` | audit path from the leaf to `checkpoint.root_hash` |
 | `checkpoint` | signed checkpoint (section 4); the proof is relative to its `tree_size` |
 | `log_key.fingerprint` | fingerprint of the key that signed the checkpoint |
 | `log_key.public_key` | optional embedded public key. **Convenience only**: it is as forgeable as the rest of the file and must never be the sole basis of trust. |
-| `cosignatures` | version 2 only, optional: witness cosignatures of `checkpoint` (section 10). A version 1 bundle that contains this field is rejected. |
+| `cosignatures` | versions 2 and 3, optional: witness cosignatures of `checkpoint` (section 10). A version 1 bundle that contains this field is rejected. |
+| `slh_log_key` | version 3 only, and then required: `{"fingerprint": ..., "public_key": ...}` of the SLH-DSA key (section 14). Rejected in versions 1 and 2. |
+| `checkpoint.key_binding`, `checkpoint.slh_signature` | version 3 only, and then required (section 14). Rejected in versions 1 and 2. |
 
 ### Verification algorithm
 
@@ -237,7 +242,9 @@ file, and optionally a trusted log public key.
    result as **not independently verified**.
 7. Verify the checkpoint signature (section 4) with that key.
 
-8. If the verifier requires a witness quorum of K (it was given a set of
+8. For a version 3 bundle, check the second signature (section 14.5).
+
+9. If the verifier requires a witness quorum of K (it was given a set of
    trusted witness public keys and K), count the distinct trusted witnesses
    whose cosignature of the checkpoint verifies (section 10). Fail unless the
    count is at least K. A verifier given no quorum does not evaluate
@@ -362,8 +369,15 @@ version 2 bundle except `cosignatures` and rejects the file only because of the
 version number. A bundle is written as version 2 only when cosignatures are
 attached (`forelock anchor --wait-witnesses`); otherwise it stays version 1.
 
-Any incompatible change (new hash algorithm, new signature scheme) will use a
-new `version` and new `forelock-*-v2` canonical-form tags, so old and new
+Version 3 is a bundle whose checkpoint is dual-signed (section 14). It is
+written only when the log's checkpoint carries a second signature, and may
+also carry cosignatures. A version 3 bundle is not a version 2 bundle with
+extra fields: its checkpoint signature covers different bytes (the dual
+canonical form), so older verifiers must not, and do not, accept it. Bundles
+made by a log without dual signing are byte-for-byte what they were.
+
+Any further incompatible change (new hash algorithm, new signature scheme) will
+use a new `version` and new canonical-form tags, so old and new
 evidence can never be confused.
 
 ## 10. Witness cosignatures
@@ -553,3 +567,204 @@ ignore the sidecar).
   resulting 32 bytes must equal the merkle root of the header of block `height`, in
   the byte order of the 80-byte header (the reverse of the hex that explorers and
   `bitcoin-cli` print). The block's time is the header's `nTime`.
+
+## 14. Dual-signed checkpoints (proof version 3)
+
+A log can sign every checkpoint with **two** independent schemes, ML-DSA-65
+(lattice based) and SLH-DSA-SHAKE-128s (hash based, FIPS 205). Both signatures
+cover the same bytes, which name both public keys. A forger has to break both
+schemes, so the checkpoint stays authentic while either one holds. Dual mode is
+optional per log; a log without it behaves exactly as sections 4 to 9 describe.
+
+### 14.1 Parameter set
+
+**SLH-DSA-SHAKE-128s**: FIPS 205 parameter set "SHAKE-128s" (NIST security
+category 1, "small" signatures), pure signing interface (`SLH-DSA.Sign`, not
+HashSLH-DSA), hedged (randomized) signing. Sizes: public key 32 bytes, private
+key 64 bytes, signature 7856 bytes.
+
+Why this one:
+
+* *"s" over "f".* Checkpoints are signed once per batch, not per request, and a
+  signature travels in every proof. The "s" sets trade signing time for size:
+  7856 bytes against 17088 bytes for SHAKE-128f.
+* *SHAKE over SHA2.* The Merkle tree, the leaf and node hashes and the key
+  fingerprints already use SHA-256. A signature built on SHAKE256 (Keccak) does not
+  depend on SHA-256 at all, the same reasoning that makes entries carry both a
+  SHA-256 and a SHA3-256 digest. The price is speed: SHA2-128s signs the same
+  signature size about 2.8 times faster on hardware with SHA extensions.
+* *Category 1.* This is 128-bit security, below ML-DSA-65 (category 3). Because
+  a forger must break both signatures, the pair is at least as strong as the
+  stronger one; the SLH-DSA half is there for its different assumption, not for
+  a higher security level. Stateless, so there is no one-time-key state to lose,
+  restore from a backup or reuse.
+
+Measured on the development machine (4 vCPU Intel Xeon 2.3 GHz with SHA-NI,
+Go 1.25, CIRCL v1.6.5, `go test -bench`, one core per operation):
+
+| | sign | verify | key generation | signature |
+|---|---|---|---|---|
+| SLH-DSA-SHAKE-128s (used) | 0.75 s | 0.7 ms | 0.1 s | 7856 bytes |
+| SLH-DSA-SHA2-128s | 0.27 s | 0.28 ms | 0.03 s | 7856 bytes |
+| SLH-DSA-SHAKE-128f | 36 ms | 2.1 ms | 1.6 ms | 17088 bytes |
+| ML-DSA-65 (for comparison) | 0.2 to 0.4 ms | not measured | not measured | 3309 bytes |
+
+Under the Go race detector SHAKE-128s signing takes about 21 s (the detector
+instruments CIRCL's pure-Go Keccak).
+
+Consequences: a dual log spends ~0.75 s signing each checkpoint, one per
+`POST /v1/entries` batch (up to 1000 entries), while holding the log's write
+lock; so a dual log accepts about one batch every 0.75 s. A `.qproof` for one
+entry with the keys embedded is 7.7 KB single-signed and 18.6 KB dual-signed;
+with `--no-embed-key` it is 5.2 KB and 16.0 KB.
+
+### 14.2 Keys
+
+An SLH-DSA-SHAKE-128s public key is 32 bytes (FIPS 205 `PK.seed || PK.root`), a
+private key 64 bytes (`SK.seed || SK.prf || PK.seed || PK.root`). Key files use
+the same PEM-style layout as ML-DSA keys (section 5), body base64 at 64 columns:
+
+```
+-----BEGIN FORELOCK SLH-DSA-SHAKE-128s PUBLIC KEY-----
+...
+-----END FORELOCK SLH-DSA-SHAKE-128s PUBLIC KEY-----
+```
+
+The private key uses the label `FORELOCK SLH-DSA-SHAKE-128s PRIVATE KEY` and is
+written with file mode 0600. The **fingerprint** is the hex SHA-256 of the raw
+32 public key bytes, as for ML-DSA keys. An ML-DSA key file is never accepted
+where an SLH-DSA one is expected, and the other way round.
+
+### 14.3 Canonical bytes and contexts
+
+Both signatures cover this exact byte string, seven lines each terminated by `\n`:
+
+```
+forelock-checkpoint-v2
+<origin>
+<tree_size, decimal, no leading zeros>
+<root_hash, 64 lowercase hex>
+<timestamp, UTC, formatted YYYY-MM-DDTHH:MM:SSZ>
+key-ml-dsa-65: <64 lowercase hex: fingerprint of the ML-DSA-65 public key>
+key-slh-dsa-shake-128s: <64 lowercase hex: fingerprint of the SLH-DSA public key>
+```
+
+The first five lines are the section 4 fields with the first line replaced by
+`forelock-checkpoint-v2`. Example: the checkpoint of the checked-in test proof
+`pkg/proof/testdata/v3.qproof`:
+
+```
+forelock-checkpoint-v2
+forelock-log/620b20cba6b81294
+1
+da4a7637355b2287c9682c065508558703852fa6db0c54a0139a418940d8888c
+2026-12-03T21:29:43Z
+key-ml-dsa-65: 620b20cba6b81294eef1cba89355ee24d26b9df086f2aad007801e185616a377
+key-slh-dsa-shake-128s: 8910b2bfa841244ace11e246250d0995e1ed9ce9c4ecd8a2c31c69a5abd48b01
+```
+
+Contexts (ASCII, FIPS 204 and FIPS 205 pure signing with these context
+strings):
+
+| Signature | Context string | Length |
+|---|---|---|
+| ML-DSA-65 over the dual bytes | `forelock-checkpoint-v2/ml-dsa-65` | 32 bytes |
+| SLH-DSA-SHAKE-128s over the dual bytes | `forelock-checkpoint-v2/slh-dsa-shake-128s` | 41 bytes |
+
+Both differ from the section 4 context `forelock-checkpoint-v1` and from the
+cosignature context. Consequences:
+
+* Because the fingerprints are signed, a signature cannot be replayed under a
+  different key set: relabelling the bytes to name other keys invalidates both
+  signatures.
+* A dual checkpoint's ML-DSA signature is over different bytes from the
+  checkpoint's version 1 form, so removing the second signature does not leave a
+  valid single-signed checkpoint: a stripped checkpoint fails verification. The
+  downgrade is detected, not silently accepted.
+* Witness cosignatures (section 10) do not cover either signature, only
+  `(origin, tree_size, root_hash, witness timestamp)`, so they are unaffected.
+  Neither is the OpenTimestamps digest (section 13): it is the SHA-256 of the
+  section 4 (version 1) canonical form of the same fields.
+
+### 14.4 Wire and file formats
+
+A dual-signed checkpoint is the section 4 object with two more fields:
+
+```json
+{
+  "origin": "forelock-log/620b20cba6b81294",
+  "tree_size": 1,
+  "root_hash": "<64 hex>",
+  "timestamp": "2026-12-03T21:29:43Z",
+  "signature": "<base64, ML-DSA-65, 3309 bytes decoded>",
+  "key_binding": {
+    "ml_dsa_65": "<64 hex fingerprint>",
+    "slh_dsa_shake_128s": "<64 hex fingerprint>"
+  },
+  "slh_signature": "<base64, SLH-DSA-SHAKE-128s, 7856 bytes decoded>"
+}
+```
+
+`key_binding` and `slh_signature` are absent from single-signed checkpoints, so
+their JSON is unchanged. `slh_signature` without `key_binding` is malformed.
+
+A version 3 bundle (section 6) has `"version": 3`, that checkpoint, and
+`slh_log_key` next to `log_key`:
+
+```json
+"log_key":     { "fingerprint": "<ML-DSA fingerprint>", "public_key": "<base64, optional>" },
+"slh_log_key": { "fingerprint": "<SLH-DSA fingerprint>", "public_key": "<base64, 32 bytes, optional>" }
+```
+
+The strict parser enforces, for version 3: `key_binding` present and valid,
+`slh_signature` exactly 7856 bytes, `slh_log_key` present, `log_key.fingerprint`
+equal to `key_binding.ml_dsa_65`, `slh_log_key.fingerprint` equal to
+`key_binding.slh_dsa_shake_128s`, and an embedded SLH-DSA key (32 bytes) hashing
+to its fingerprint. For versions 1 and 2 it rejects any of these fields.
+
+The log directory (section 7) gains two files when the log is dual:
+`slh.key` (private key, mode 0600) and `slh.pub`. `log.json` is unchanged. The
+HTTP API responses that carry a key (`KeyInfo`: `POST /v1/entries`,
+`GET /v1/checkpoint`, `GET /v1/proof/{index}`) gain
+`slh_key_fingerprint` and `slh_public_key` (base64) when the log is dual, and omit
+them otherwise. Their `checkpoint` objects are dual-signed as above. A client
+that rejects unknown JSON fields must be updated before it talks to a dual log.
+
+### 14.5 Verification of a version 3 bundle
+
+After the steps of section 6 up to the ML-DSA signature (which, for a dual
+checkpoint, is verified over the section 14.3 bytes with context
+`forelock-checkpoint-v2/ml-dsa-65`, and requires that the key's fingerprint
+equal `key_binding.ml_dsa_65`):
+
+* **Default:** if a trusted SLH-DSA key was supplied (`--pubkey-slh`), its
+  fingerprint must equal `slh_log_key.fingerprint` (else failure) and the second
+  signature must verify under it. If none was supplied but a key is embedded, the
+  signature is verified under the embedded key and reported as **not pinned**.
+  If neither exists the signature is reported as present but **not verified**.
+  A signature that is checked and wrong is always a failure.
+* **`--require-both`:** fails unless the bundle is version 3 *and* both the
+  trusted ML-DSA key and the trusted SLH-DSA key were supplied *and* both
+  signatures verify under them. Embedded keys never count.
+
+`forelock verify` prints which signatures verified and, for each key, whether it
+was pinned (supplied out of band) or only embedded.
+
+### 14.6 Upgrading a log
+
+`forelock log upgrade --dual --dir DIR` turns a single-key log into a dual one
+without rewriting history. It generates the SLH-DSA key (`slh.key` 0600,
+`slh.pub`) and appends **one new checkpoint** for the *current* tree (same size
+and root, timestamp not earlier than the last), dual-signed. Every earlier line
+of `checkpoints.jsonl` and all of `entries.jsonl` stay byte-for-byte unchanged:
+older checkpoints remain ML-DSA-only, and proofs issued before the upgrade
+remain version 1 or 2 and verify as before (they fail only `--require-both`).
+Every checkpoint after the upgrade carries both signatures. The command is safe
+to repeat after a crash (existing key files are reused) and refuses a log that is
+already dual.
+
+`forelock log verify` checks, for a log with `slh.pub`: every dual checkpoint
+verifies under both published keys; no single-signed checkpoint follows a
+dual-signed one (a downgrade is an error); the latest checkpoint is dual-signed.
+A log whose latest checkpoint is dual-signed refuses to open without `slh.key`
+instead of silently continuing single-signed.

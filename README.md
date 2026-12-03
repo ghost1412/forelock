@@ -19,7 +19,7 @@ check offline.
 * `forelock anchor` hashes an artifact **locally** (SHA-256 and SHA3-256) and
   submits only the digests to an append-only Merkle transparency log.
 * The log signs checkpoints (tree size, root hash, timestamp) with **ML-DSA-65**
-  (FIPS 204), a post-quantum signature scheme.
+  (FIPS 204), a post-quantum signature scheme (optionally also with SLH-DSA, below).
 * You get a self-contained `.qproof` file: the entry, a Merkle inclusion proof
   and the signed checkpoint.
 * `forelock verify` checks it **fully offline**: recompute the digests from your
@@ -30,6 +30,10 @@ check offline.
   operator alone can no longer backdate a checkpoint or show two histories. A
   proof can carry their cosignatures and `verify` can require K trusted
   witnesses.
+* **Dual signing** (optional): a log can sign every checkpoint with ML-DSA-65
+  *and* SLH-DSA-SHAKE-128s (FIPS 205, hash based), so a checkpoint stays authentic
+  as long as either scheme holds. Existing logs can be upgraded without rewriting
+  history.
 * The **canary** is a signed public status feed about whether RSA and ECC are
   still considered safe, built from human-curated public signals.
 
@@ -53,7 +57,7 @@ after cannot be told from a forgery.
 
 ## 30-second quickstart
 
-You need Go 1.24 or later.
+You need Go 1.25 or later (the CIRCL dependency requires it).
 
 ```sh
 # Build the single binary
@@ -128,6 +132,47 @@ does not give you, and how to run a witness.
 
 Proofs without witnesses (proof format version 1, everything from the first
 release) keep verifying unchanged.
+
+### Dual signing: ML-DSA-65 plus SLH-DSA
+
+ML-DSA is lattice based. If lattice schemes were ever weakened, checkpoint
+signatures made only with it would stop being trustworthy. SLH-DSA-SHAKE-128s
+depends only on a hash function, so a checkpoint signed with **both** keeps its
+authenticity as long as either scheme holds. It does not fix the single-operator
+trust gap, backdating or key compromise; see the
+[threat model](docs/threat-model.md).
+
+```sh
+# A new log with both keys (also writes forelock-log/slh.key, mode 0600, and slh.pub)
+./forelock log init --dual
+./forelock anchor contract.txt --pubkey forelock-log/log.pub --pubkey-slh forelock-log/slh.pub --require-both
+./forelock verify contract.txt contract.txt.qproof --pubkey forelock-log/log.pub --pubkey-slh forelock-log/slh.pub --require-both
+# (fingerprints below are examples; yours differ)
+# signature 1: ML-DSA-65 VERIFIED (key 620b20cba6b81294, PINNED)
+# signature 2: SLH-DSA-SHAKE-128s VERIFIED (key 8910b2bfa841244a, PINNED: matches forelock-log/slh.pub)
+# dual-signed: BOTH signatures verified under pinned keys (forging the checkpoint would need breaking BOTH schemes)
+
+# An existing single-key log: upgrade it. History is not rewritten; the old
+# checkpoints and proofs stay ML-DSA only, new checkpoints carry both signatures.
+./forelock log upgrade --dual
+```
+
+Without `--require-both`, `verify` checks the second signature when the proof has
+one (against `--pubkey-slh` if given, else against the key embedded in the proof,
+reported as NOT PINNED) and prints which signatures were verified and which keys
+were pinned. With `--require-both`, it fails unless the proof carries both
+signatures and both verify under keys you pinned; a proof made before an upgrade is
+valid single-signed evidence and fails only that flag. Publish `slh.pub` (or its
+fingerprint) next to `log.pub`.
+
+Cost: signing a dual checkpoint takes about 0.75 s (one per batch of entries) and a
+proof is about 11 KB bigger (7.7 KB single-signed, 18.6 KB dual-signed with embedded
+keys); verification adds under a millisecond. Proof format version 3, the exact
+signed bytes and the parameter-set rationale are in
+[docs/proof-format.md](docs/proof-format.md) section 14.
+`examples/demo-dual.sh` runs the upgrade flow in a temporary directory. Witnesses
+work with dual-signed logs unchanged; dual signing of witness cosignatures and of
+the canary feed is not implemented.
 
 ### Detached signatures (RSA, ECDSA, PGP, ...)
 
@@ -260,8 +305,8 @@ rests on its proof-of-work hash chain) are in
 ## Documentation
 
 * [docs/proof-format.md](docs/proof-format.md): exact byte formats (entries,
-  checkpoints, cosignatures, `.qproof` versions 1 and 2, log directory, HTTP APIs,
-  checkpoint feed) and the verification algorithm.
+  checkpoints, cosignatures, `.qproof` versions 1, 2 and 3, dual signatures, log
+  directory, HTTP APIs, checkpoint feed) and the verification algorithm.
 * [docs/threat-model.md](docs/threat-model.md): what a proof does and does not
   establish, who you have to trust, and what witnesses fix and do not.
 * [docs/witnesses.md](docs/witnesses.md): the witness protocol, trust model and how
@@ -276,7 +321,7 @@ rests on its proof-of-work hash chain) are in
 ## Library
 
 The core is a Go library: `pkg/hashing`, `pkg/merkle` (RFC 6962 tree, inclusion
-and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof`,
+and consistency proofs), `pkg/pqsig` (ML-DSA-65 and SLH-DSA-SHAKE-128s), `pkg/log`, `pkg/proof`,
 `pkg/anchor` (including the `Anchorer` interface, the git feed and the OpenTimestamps anchorer),
 `pkg/ots` (the `.ots` format and calendar protocol), `pkg/witness` and `pkg/canary`. The module path is a placeholder: `github.com/ghost1412/forelock`.
 
@@ -305,6 +350,10 @@ Phase 2 status, piece by piece:
   static dashboard in `web/canary/`
 - [x] Written, **not yet run on GitHub**: the composite action (its script is
   tested locally), `release.yml`, `canary-pages.yml`
+- [x] Dual signing: optional SLH-DSA-SHAKE-128s second signature on log checkpoints
+  (`log init --dual`, `log upgrade --dual`, proof version 3, `verify --pubkey-slh
+  --require-both`), tested with NIST ACVP vectors, tamper and downgrade tests and a
+  fuzz run. Not done: dual signing of witness cosignatures and the canary feed
 - [x] Launch material: a draft checklist, Show HN title and blog outline. Nothing is
   posted
 - [ ] Not done: maintainer review of the canary seed signals; a public reference log

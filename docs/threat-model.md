@@ -25,6 +25,8 @@ Verification succeeds only if all of these hold:
    root hash in the checkpoint (RFC 6962 inclusion proof).
 3. **The log's key signed that checkpoint**, using ML-DSA-65, a post-quantum
    signature scheme. The checkpoint states the tree size, root and a timestamp.
+   If the log signs in dual mode and you verify with `--require-both`, a second,
+   hash-based signature (SLH-DSA) by a second pinned key must verify as well.
 4. **The key is the one you trust**, if (and only if) you supplied it with
    `--pubkey`.
 
@@ -146,6 +148,65 @@ history the operator does not control alone, the operator cannot show a
 different tree for that size. The commit time is the host's, not a proof of time
 by itself.
 
+## What dual signing adds, and what it does not
+
+A log can sign every checkpoint with **both** ML-DSA-65 (lattice based) and
+SLH-DSA-SHAKE-128s (hash based, FIPS 205), under two separate keys
+(`forelock log init --dual`, or `forelock log upgrade --dual`; format in
+[proof-format.md](proof-format.md) section 14). A verifier that pins both keys and
+passes `--require-both` accepts a proof only if both signatures verify.
+
+**Adds:**
+
+* *Authenticity of checkpoints if one scheme breaks.* ML-DSA rests on lattice
+  assumptions, SLH-DSA only on the security of the SHAKE256 hash function. To forge
+  a dual-signed checkpoint an attacker must forge both, so the signature stays
+  trustworthy while either assumption holds. This is defence in depth for the
+  signature on the checkpoint, the one place where Forelock depends on a
+  public-key scheme that is young.
+* *No replay under another key set, no silent downgrade.* Both signatures cover
+  bytes that name both public-key fingerprints. Relabelling a checkpoint to name
+  other keys invalidates both signatures. Because the ML-DSA signature of a dual
+  checkpoint also covers the dual bytes, removing the second signature (and the
+  binding) leaves a checkpoint whose first signature no longer verifies. A verifier
+  that did not ask for both signatures will still accept an honestly single-signed
+  proof; `--require-both` is what turns "no second signature" into a failure.
+* *An upgrade path that keeps old evidence.* Proofs made before an upgrade stay
+  valid single-signed evidence; they cannot satisfy `--require-both`, which is
+  honest: their checkpoint never had a second signature.
+
+**Does not fix:**
+
+* *The single-operator trust gap.* Both keys belong to the same operator, usually
+  in the same directory on the same machine. Whoever controls the log can sign
+  anything with both. Independent witnesses, not a second signature, address this.
+* *Backdating.* The checkpoint timestamp is still the operator's claim. Two
+  signatures over a false time are two signatures over a false time. Use witnesses
+  and OpenTimestamps for a time bound that does not rely on the operator.
+* *Key compromise.* A stolen `log.key` and `slh.key` together let the thief sign
+  checkpoints for trees of their choosing; stealing one of them is not enough to
+  forge a dual-signed checkpoint, which is the point, but both live in the log
+  directory, so one stolen copy of it yields both. The log server needs both at
+  run time and the CLI has no way to keep them apart. There is still no
+  revocation or rotation.
+* *Anything that happens before the verifier pins the keys.* Dual signing helps
+  only if the verifier obtained both public keys, or both fingerprints, out of band.
+  An unpinned embedded SLH-DSA key proves nothing (the verifier says "NOT PINNED").
+* *Witness and canary signatures.* Cosignatures by witnesses and the canary feed are
+  still ML-DSA-65 only. A witness verifies only the ML-DSA signature of the
+  checkpoint it cosigns. Dual-signing those is future work.
+* *The hash functions.* SHA-256 (the Merkle tree and key fingerprints) and SHA3-256
+  (artifact digests) are unchanged; SLH-DSA-SHAKE-128s adds SHAKE256 as an
+  assumption, which is a different construction from SHA-256 but the same
+  Keccak family as SHA3-256.
+* *Security level.* The SLH-DSA half is NIST category 1 (128-bit), ML-DSA-65 is
+  category 3. The pair is not weaker than the stronger half for forgery, but the
+  hash-based half alone offers category 1.
+* *Implementation risk.* Both come from the CIRCL library, which Forelock does not
+  audit. A bug in CIRCL's SLH-DSA is a bug in the second signature; the known-answer
+  tests pin it to NIST's ACVP vectors for this parameter set only.
+* *Cost.* ~0.75 s to sign each dual checkpoint, about 11 KB more per proof with embedded keys.
+
 ## What OpenTimestamps adds, and what it does not
 
 `forelock ots` ([external-anchoring.md](external-anchoring.md)) timestamps a
@@ -220,6 +281,9 @@ proof and ML-DSA signature before writing a proof, and pins the key with
 * **ML-DSA-65 (FIPS 204)** unforgeability, via the CIRCL implementation. It
   is a standardized lattice scheme, but young; the log key should be rotated
   and witnessed rather than trusted indefinitely.
+* **SLH-DSA-SHAKE-128s (FIPS 205)** unforgeability, via CIRCL, only for logs in dual
+  mode: it rests on the second-preimage-type properties of SHAKE256, not on lattices.
+  With both signatures required, forging a checkpoint needs both assumptions to fail.
 * **OpenTimestamps and Bitcoin** (only if you use `forelock ots`): SHA-256 for the
   timestamp's hash path, and Bitcoin's proof-of-work chain for the "no later than"
   bound. See "What OpenTimestamps adds, and what it does not" for the caveats,
@@ -234,7 +298,7 @@ Forelock contains no code that attacks or breaks any cryptographic scheme.
 
 ## Still out of scope (as of Phase 2)
 
-Verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
+Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
 attestations are confirmed only against data the verifier supplies), calling
 `anchor.OTS` from the log server, authentication and rate limiting on the log
 and witness servers, multi-process locking of a log or witness directory,

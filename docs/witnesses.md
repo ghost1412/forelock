@@ -141,3 +141,20 @@ cosigned. `--witness-key` and `--quorum` must be given together.
 Witnesses are one way to stop the operator rewriting history. Another is to
 publish checkpoints somewhere the operator cannot edit. See
 [external-anchoring.md](external-anchoring.md).
+
+## Dual-signed logs
+
+A log can sign its checkpoints with both ML-DSA-65 and SLH-DSA-SHAKE-128s
+([proof-format.md](proof-format.md) section 14). Witnesses work with such a log
+unchanged: a witness follows the log's **ML-DSA** key, verifies the ML-DSA
+signature of each checkpoint it is shown (over the dual bytes, which name both
+keys) and cosigns the same `(origin, tree_size, root_hash, witness timestamp)` as
+before. It does not check the SLH-DSA signature, so witnesses need no new key and
+no new configuration, and a log that is upgraded to dual signing in mid-life keeps
+its witnesses (the first dual checkpoint is at the tree head the witness already
+holds, which it answers with its stored cosignature). A version 3 proof can carry
+cosignatures like a version 2 proof, and `--quorum` works the same.
+
+Witness cosignatures themselves are still ML-DSA-65 only; making witnesses
+dual-sign is future work. What a witness attests (the tree head, and when it saw
+it) does not depend on the log's choice of signature schemes.

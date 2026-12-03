@@ -164,6 +164,10 @@ the key you obtained out of band with `--pubkey`. Without `--pubkey`,
 `forelock canary verify` works against the embedded key and says loudly that it
 does not prove who signed the feed. Anybody can sign a feed with a key of their own.
 
+The feed signature is ML-DSA-65 only; SLH-DSA dual signing of checkpoints
+([proof-format.md](proof-format.md) section 14) has not been extended to the
+canary feed (future work).
+
 The signing key is a normal ML-DSA-65 key (`forelock canary keygen`). Keep it
 offline or in CI secrets, publish `canary.pub` and its fingerprint in the
 repository README, and rotate it by publishing a new key.
