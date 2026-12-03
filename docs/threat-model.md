@@ -3,7 +3,7 @@
 Forelock produces **evidence that a specific sequence of bytes existed, and
 was recorded by a particular log, no later than a particular time**. This page
 states precisely what that evidence does and does not establish, who you have to
-trust, and what the next phase adds.
+trust, and what witnesses (Phase 2) add and do not add.
 
 ## The problem
 
@@ -58,7 +58,7 @@ post-quantum signature are involved, none of this evidence weakens on Q-Day.
 
 ### The log operator (clock and honesty)
 
-A single operator runs the log and its key. In Phase 1 that is the whole
+A single operator runs the log and its key. Without witnesses that is the whole
 trust root, and it has real consequences:
 
 * **Backdating.** The operator controls the clock and the file. An operator, or
@@ -81,11 +81,70 @@ trust root, and it has real consequences:
   anybody who can reach it can append (within size limits). Run it on a
   trusted network or behind a reverse proxy.
 
-This is why **witnesses come in Phase 2**: independent parties that
-co-sign, or external hash-chains that anchor, checkpoint roots. A witnessed
-checkpoint can no longer be backdated or forked by the operator alone,
-because a third party's attestation, made at the real time, commits to the
-root. Until then, treat a Phase 1 proof as "this log operator says so".
+Witnesses (Phase 2) address backdating, split views and rewriting of history,
+as described in the next section. A proof with no witness quorum is still only
+"this log operator says so".
+
+## What witnesses fix, and what remains
+
+A **witness** ([witnesses.md](witnesses.md)) is an independent party with its own
+ML-DSA-65 key that cosigns a checkpoint only if it provably extends the last
+checkpoint it cosigned. A verifier that requires a quorum of K trusted witnesses
+(`forelock verify --witness-key ... --quorum K`) gets these properties.
+
+**Fixed (given that fewer than K of your trusted witnesses collude with the log):**
+
+* *Backdating.* To make a checkpoint look older than it is, the operator would need
+  K witnesses to attest to a time of their own that is earlier than the real one.
+  The proof reports "witnessed no later than" the K-th earliest witness
+  timestamp, taken from the witnesses' clocks, not the operator's. A witness also
+  refuses a checkpoint dated before the one it stored, or dated more than 10
+  minutes ahead of its own clock.
+* *Split view.* A witness never cosigns two different trees of the same size or two
+  histories that diverge. Two verifiers who trust the same witnesses cannot be
+  shown contradicting trees that both carry a quorum.
+* *Rewriting history after the fact.* A witness holds the old root and refuses any
+  later checkpoint that does not extend it, so deleting or altering an entry that
+  was already covered by a cosigned checkpoint is detectable (the log can no
+  longer produce a consistency proof, and an honest witness refuses it).
+
+**Not fixed, or only partly:**
+
+* *All (or K of the trusted) witnesses colluding with the operator.* Then the
+  quorum proves nothing. The quorum is only as independent as the witnesses are.
+  Pick witnesses with different owners, jurisdictions and infrastructure, and a
+  K that is a real majority. Forelock has no way to know whether witnesses are
+  independent.
+* *Key compromise.* A stolen witness key lets the thief cosign anything in that
+  witness's name; a stolen log key lets the thief sign checkpoints for trees of
+  their choosing (witnesses will only cosign those that extend the real history,
+  but a thief can start a *new* origin that no witness follows). There is no
+  revocation or rotation protocol yet: retire a key by publishing a new one.
+  Verifiers pin keys out of band, so an attacker who can substitute the verifier's
+  pinned keys defeats everything.
+* *Clock trust.* A witness timestamp is that witness's own clock. A witness whose
+  clock is wrong, or an operator of a witness who lies about time, moves the
+  "witnessed no later than" time. The K-th earliest rule means that K-1 early
+  liars are not enough, but K are. Witnesses accept the first checkpoint they see
+  on trust.
+* *Before the witness began.* A witness cannot vouch for anything before it first
+  saw the log. History earlier than a witness's first cosignature is not covered
+  by that witness.
+* *Witness availability.* Witnesses are best effort. If fewer than K are reachable,
+  new proofs cannot reach the quorum. This is a delay, not a loss of integrity,
+  and the log keeps accepting entries.
+* *A restored witness.* If a witness's state is rolled back from a backup it can be
+  led to cosign a history that contradicts what it signed after the backup.
+  Witnesses must not run from old backups (see witnesses.md).
+* *Everything that was true before:* authorship, the validity of anchored
+  signatures, legal admissibility, confidentiality of guessable content, and the
+  cryptographic assumptions below are unchanged.
+
+**External checkpoint feeds** (`forelock feed`, [external-anchoring.md](external-anchoring.md))
+are a second, independent defence: once a checkpoint is committed to a public git
+history the operator does not control alone, the operator cannot show a
+different tree for that size. The commit time is the host's, not a proof of time
+by itself.
 
 ### The verifying key
 
@@ -125,8 +184,16 @@ proof and ML-DSA signature before writing a proof, and pins the key with
 
 Forelock contains no code that attacks or breaks any cryptographic scheme.
 
-## Out of scope for Phase 1
+## Still out of scope (as of Phase 2)
 
-External anchoring (OpenTimestamps, Bitcoin headers, witness cosignatures),
-authentication and rate limiting on the server, multi-process locking of a log
-directory, key rotation, and independent security audit.
+Network anchors that need third-party services (OpenTimestamps, Bitcoin
+headers; only a design sketch exists), authentication and rate limiting on the log
+and witness servers, multi-process locking of a log or witness directory,
+key rotation and revocation, witness discovery, and independent security audit.
+
+## The canary
+
+The [canary](canary.md) is a separate, informational feed. It does not affect the
+evidence in a proof. Its level is a human-curated summary of public sources, not a
+measurement and not a guarantee; its own trust assumptions are the maintainers'
+curation and the pinned signing key.

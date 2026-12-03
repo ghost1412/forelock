@@ -8,8 +8,11 @@ evidence that a file, a detached signature or a git commit **already existed
 before Q-Day**, evidence that does not depend on RSA or ECC and that anyone can
 check offline.
 
-> Status: Phase 1 MVP, unaudited. Do not use it as your only evidence in a
-> legal setting. Read the [threat model](docs/threat-model.md) first.
+> Status: Phase 2 (witnesses, canary, GitHub Action), unaudited. Do not use it
+> as your only evidence in a legal setting. Read the
+> [threat model](docs/threat-model.md) first. The GitHub Action and the release
+> and Pages workflows are written but have not yet been run on GitHub; see
+> [Roadmap](#roadmap).
 
 ## What it is
 
@@ -22,6 +25,13 @@ check offline.
 * `forelock verify` checks it **fully offline**: recompute the digests from your
   file, recompute the leaf, check the inclusion proof and the post-quantum
   signature, and compare the signer against a log key you trust.
+* **Witnesses** (independent parties with their own ML-DSA-65 keys) cosign the
+  log's checkpoints only if each one provably extends the last, so the log
+  operator alone can no longer backdate a checkpoint or show two histories. A
+  proof can carry their cosignatures and `verify` can require K trusted
+  witnesses.
+* The **canary** is a signed public status feed about whether RSA and ECC are
+  still considered safe, built from human-curated public signals.
 
 ## Why hash-based evidence plus post-quantum signatures
 
@@ -76,6 +86,49 @@ embedded in the proof file, which an attacker can forge along with everything
 else, and it says so loudly. Publish your `log.pub` (or at least its
 fingerprint) where verifiers can find it independently of the proofs.
 
+### Witnesses: don't trust the log operator alone
+
+A single log operator controls the log's key and clock. Add independent
+witnesses and require a quorum of them when you verify (this runs a log and
+three witnesses on localhost; `examples/demo-witnesses.sh` does the same in one
+script):
+
+```sh
+# A log (from the quickstart above) and three witnesses, each with its own key
+for i in 1 2 3; do ./forelock witness init --dir witness$i --log-pubkey forelock-log/log.pub; done
+./forelock witness serve --dir witness1 --addr 127.0.0.1:8081 &
+./forelock witness serve --dir witness2 --addr 127.0.0.1:8082 &
+./forelock witness serve --dir witness3 --addr 127.0.0.1:8083 &
+./forelock log serve --addr 127.0.0.1:8080 \
+    --witness http://127.0.0.1:8081 --witness http://127.0.0.1:8082 --witness http://127.0.0.1:8083 &
+
+# Anchor through the server and wait for the cosignatures to go into the proof
+echo "I, Bob, agree too." > witnessed.txt
+./forelock anchor witnessed.txt --server http://127.0.0.1:8080 --pubkey forelock-log/log.pub \
+    --wait-witnesses --min-witnesses 3
+
+# Verify: the log key AND at least 2 of the 3 trusted witnesses must check out
+./forelock verify witnessed.txt witnessed.txt.qproof --pubkey forelock-log/log.pub \
+    --witness-key witness1/witness.pub --witness-key witness2/witness.pub --witness-key witness3/witness.pub \
+    --quorum 2
+# witnesses:   WITNESSED: 3 trusted witness(es) cosigned (quorum 2 met)
+# witnessed no later than: ... (the time by which 2 independent witness(es) had seen this checkpoint)
+
+# Without --quorum, the same proof says so plainly
+./forelock verify witnessed.txt witnessed.txt.qproof --pubkey forelock-log/log.pub
+# witnesses:   NOT WITNESSED: witnesses not required (3 cosignature(s) in the proof were not checked ...)
+
+kill %1 %2 %3 %4        # stop the servers
+```
+
+A witness refuses to cosign anything inconsistent with what it signed before,
+so a log that backdates or forks its history is caught; see
+[docs/witnesses.md](docs/witnesses.md) for the protocol, what a quorum does and
+does not give you, and how to run a witness.
+
+Proofs without witnesses (proof format version 1, everything from the first
+release) keep verifying unchanged.
+
 ### Detached signatures (RSA, ECDSA, PGP, ...)
 
 ```sh
@@ -114,18 +167,89 @@ The server has no authentication in this phase; keep it on a trusted network or
 behind a reverse proxy. The HTTP API is specified in
 [docs/proof-format.md](docs/proof-format.md).
 
+## The canary
+
+A signed public status feed about whether RSA and elliptic-curve cryptography are
+still considered safe: `GREEN`, `WATCH` or `ALERT`. It only aggregates
+**public, human-curated facts** with links to the sources; it never tests,
+attacks or factors anything, and it is informational, not a guarantee.
+
+```sh
+./forelock canary status                       # level and signals from signals/signals.json
+./forelock canary keygen --out-dir canary-key  # a feed signing key (ML-DSA-65)
+./forelock canary sign --key canary-key/canary.key --out feed.json
+./forelock canary verify feed.json --pubkey canary-key/canary.pub
+
+# the offline dashboard in web/canary/ (plain HTML, CSS and JS, no external requests)
+cp feed.json canary-key/canary.pub web/canary/
+python3 -m http.server -d web/canary 8000     # open http://127.0.0.1:8000
+```
+
+The level is a documented pure function of the signal statuses (any alert gives
+ALERT; two or more watch give WATCH; otherwise GREEN). **The shipped signals are
+seed entries that still need maintainer review**; each is marked as such. See
+[docs/canary.md](docs/canary.md) for the schema, the signed format, publishing
+to GitHub Pages and the (research-only) tripwire idea.
+
+## GitHub Action
+
+`action.yml` is a composite action, "Forelock Anchor": it builds (or downloads and
+checksum-verifies) `forelock`, anchors every matched file or git commit, runs
+`forelock verify` on each proof pinned to your log key (and witness quorum), fails
+the step on any problem, and uploads the `.qproof` files as a workflow artifact.
+
+```yaml
+- uses: ghost1412/forelock@v1        # placeholder: pin the repository and tag you trust
+  with:
+    paths: dist/**
+    server: https://log.example.org
+    pubkey: ${{ vars.FORELOCK_LOG_PUBKEY }}      # path or inline PEM
+    # witness-keys: ${{ vars.FORELOCK_WITNESS_KEYS }}
+    # quorum: 2
+```
+
+Inputs: `paths`, `git-range`, `server` (or `log-dir`), `pubkey`, `witness-keys`,
+`quorum`, `upload-proofs`, `artifact-name`, `version`. Examples:
+[anchor a release](examples/workflows/anchor-release.yml) and
+[anchor signed commits](examples/workflows/anchor-commits.yml). The action's logic
+is `action/anchor.sh`, which runs outside GitHub too.
+`.github/workflows/release.yml` builds binaries for linux, darwin and windows
+(amd64, arm64) on a `v*` tag.
+
+## Checkpoint feed
+
+```sh
+./forelock feed append --server http://127.0.0.1:8080 --pubkey forelock-log/log.pub
+./forelock feed verify checkpoints-feed/*.jsonl --pubkey forelock-log/log.pub
+```
+
+appends the log's latest signed checkpoint (and cosignatures) to a git-tracked file
+that a workflow can commit, so the operator cannot later show a different tree for
+the same size. See [docs/external-anchoring.md](docs/external-anchoring.md), which
+also sketches how OpenTimestamps could be added (not implemented).
+
 ## Documentation
 
 * [docs/proof-format.md](docs/proof-format.md): exact byte formats (entries,
-  checkpoints, `.qproof`, log directory, HTTP API) and the verification algorithm.
+  checkpoints, cosignatures, `.qproof` versions 1 and 2, log directory, HTTP APIs,
+  checkpoint feed) and the verification algorithm.
 * [docs/threat-model.md](docs/threat-model.md): what a proof does and does not
-  establish, and who you have to trust.
+  establish, who you have to trust, and what witnesses fix and do not.
+* [docs/witnesses.md](docs/witnesses.md): the witness protocol, trust model and how
+  to run a witness.
+* [docs/canary.md](docs/canary.md): signals, aggregation rules, the signed feed and
+  the dashboard.
+* [docs/external-anchoring.md](docs/external-anchoring.md): the `Anchorer`
+  interface, the git checkpoint feed and notes on OpenTimestamps.
+* [docs/launch-checklist.md](docs/launch-checklist.md): a draft checklist for a
+  public launch (nothing is posted anywhere).
 
 ## Library
 
 The core is a Go library: `pkg/hashing`, `pkg/merkle` (RFC 6962 tree, inclusion
-and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof` and
-`pkg/anchor`. The module path is a placeholder: `github.com/ghost1412/forelock`.
+and consistency proofs), `pkg/pqsig` (ML-DSA-65), `pkg/log`, `pkg/proof`,
+`pkg/anchor` (including the `Anchorer` interface and the git feed),
+`pkg/witness` and `pkg/canary`. The module path is a placeholder: `github.com/ghost1412/forelock`.
 
 ## Roadmap
 
@@ -133,10 +257,28 @@ Forelock is four modules on one shared core.
 
 | Module | Problem | Status |
 |---|---|---|
-| `anchor` (Proof-of-Past) | Old signatures become forgeable | **Phase 1, this release** |
-| `canary` | Nobody knows when RSA falls | planned: observer and public dashboard, plus witnesses and external anchoring for checkpoints |
+| `anchor` (Proof-of-Past) | Old signatures become forgeable | Phase 1 done; witnesses added in Phase 2 |
+| `canary` | Nobody knows when RSA falls | Phase 2: signed feed, aggregation rules and static dashboard built; seed signals need maintainer review |
 | `claim` | Keys stop proving ownership | planned: pre-commit to a post-quantum key today, reclaim identity later |
 | `breaker` | Migration is too slow | planned: switch services to pre-staged post-quantum keys when the canary fires |
+
+Phase 2 status, piece by piece:
+
+- [x] Witnesses: `pkg/witness`, `forelock witness`, `log serve --witness`, proof
+  format version 2, `verify --witness-key/--quorum`, `anchor --wait-witnesses`
+  (tested, including a log with three witnesses and a split-view attempt)
+- [x] External anchoring: an `Anchorer` interface and a git-tracked checkpoint feed
+  (`forelock feed`). Network anchors such as OpenTimestamps are **not** built; there
+  is only a design note
+- [x] Canary: signals schema, aggregate level, signed feed, `forelock canary`,
+  static dashboard in `web/canary/`
+- [x] Written, **not yet run on GitHub**: the composite action (its script is
+  tested locally), `release.yml`, `canary-pages.yml`
+- [x] Launch material: a draft checklist, Show HN title and blog outline. Nothing is
+  posted
+- [ ] Not done: maintainer review of the canary seed signals; a public reference log
+  and independent witness operators; an independent security audit; the tripwire
+  key (research only, never implemented)
 
 There is no attacking or key-breaking code in this project, and there will not
 be: the canary only observes.

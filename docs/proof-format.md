@@ -1,9 +1,14 @@
-# Forelock formats (version 1)
+# Forelock formats (versions 1 and 2)
 
 This document is the exact specification of everything a third party needs to
 verify a Forelock proof without using any Forelock code: the entry and
 checkpoint serializations, the Merkle tree, the signature, the `.qproof` bundle,
 the on-disk log layout and the HTTP API.
+
+Version 2 of the proof bundle adds witness cosignatures (sections 10 to 12).
+Version 1 bundles stay valid and verifiable: they simply carry no
+cosignatures. Everything in sections 1 to 9 applies to both versions unless
+stated.
 
 All primitives are standard:
 
@@ -13,6 +18,7 @@ All primitives are standard:
 | Transparency log tree | RFC 6962 Merkle tree over SHA-256 (as restated in RFC 9162) |
 | Checkpoint signature | ML-DSA-65 (FIPS 204), with a context string |
 | Key fingerprint | SHA-256 of the raw public key |
+| Witness cosignature | ML-DSA-65 (FIPS 204), with its own context string |
 
 Conventions: "hex" means lowercase hexadecimal; "base64" means standard base64
 with padding (RFC 4648 section 4); all JSON is UTF-8.
@@ -152,7 +158,7 @@ e2233e7f8b8bc1cc87e09a44a4cc3b88bb7075b80e8fc0558890afa96167853c
 ### Signature
 
 The signature is ML-DSA-65 as specified in FIPS 204 (the "pure" `ML-DSA.Sign`,
-not HashML-DSA), with the **context string** `forelock-checkpoint-v1` (ASCII, 18
+not HashML-DSA), with the **context string** `forelock-checkpoint-v1` (ASCII, 22
 bytes) and the canonical form above as the message. The context separates
 checkpoint signatures from every other use of the key. A signature is 3309
 bytes. Signing is hedged (randomized); verification is deterministic.
@@ -202,13 +208,14 @@ A `.qproof` file is a single JSON document:
 
 | Field | Meaning |
 |---|---|
-| `format`, `version` | must be `"forelock-proof"` and `1`. Readers reject other values and unknown fields. |
+| `format`, `version` | must be `"forelock-proof"` and `1` or `2`. Readers reject other values and unknown fields. |
 | `entry` | the logged entry (section 2) |
 | `leaf_index` | position of the entry's leaf in the tree |
 | `inclusion_proof` | audit path from the leaf to `checkpoint.root_hash` |
 | `checkpoint` | signed checkpoint (section 4); the proof is relative to its `tree_size` |
 | `log_key.fingerprint` | fingerprint of the key that signed the checkpoint |
 | `log_key.public_key` | optional embedded public key. **Convenience only**: it is as forgeable as the rest of the file and must never be the sole basis of trust. |
+| `cosignatures` | version 2 only, optional: witness cosignatures of `checkpoint` (section 10). A version 1 bundle that contains this field is rejected. |
 
 ### Verification algorithm
 
@@ -230,10 +237,17 @@ file, and optionally a trusted log public key.
    result as **not independently verified**.
 7. Verify the checkpoint signature (section 4) with that key.
 
+8. If the verifier requires a witness quorum of K (it was given a set of
+   trusted witness public keys and K), count the distinct trusted witnesses
+   whose cosignature of the checkpoint verifies (section 10). Fail unless the
+   count is at least K. A verifier given no quorum does not evaluate
+   cosignatures and must say so ("NOT WITNESSED: witnesses not required").
+
 Success means: a log holding the stated key signed a checkpoint, dated
 `checkpoint.timestamp`, whose tree contains an entry with the artifact's
-digests. See [threat-model.md](threat-model.md) for what that does and does not
-establish.
+digests; and, if a quorum was required, that K independent trusted witnesses
+had also seen that tree. See [threat-model.md](threat-model.md) for what that
+does and does not establish.
 
 No step contacts a network or a server.
 
@@ -304,6 +318,34 @@ The same shape as the `POST` response, with a single receipt for entry `index`
 relative to the latest checkpoint. `400` if `index` is not a non-negative
 integer, `404` if it does not exist.
 
+### `GET /v1/cosignatures?min_size=<n>&min_cosigs=<k>&index=<i>`
+
+Only on a log started with witnesses. Returns the cosigned checkpoint with the
+smallest tree size that is at least `min_size` (default 0) and has at least
+`min_cosigs` (default 1) cosignatures from distinct witnesses:
+
+```json
+{
+  "checkpoint": { "origin": "...", "tree_size": 7, "root_hash": "...", "timestamp": "...", "signature": "..." },
+  "cosignatures": [ { "witness": "<hex fingerprint>", "timestamp": "...", "signature": "<base64>" } ],
+  "receipt": { "index": 3, "inclusion_proof": ["<hex>"] }
+}
+```
+
+`receipt` is present only if `index` was given: the inclusion proof of that
+entry relative to the returned checkpoint. A client uses it to re-base a proof
+onto a cosigned checkpoint when the checkpoint it was issued was superseded
+before the witnesses cosigned it (witnesses cosign the newest checkpoint).
+`404` with an error starting `no cosigned checkpoint` means "not yet, retry";
+`404` starting `this log has no witnesses` means the log has none configured;
+`400` for malformed parameters.
+
+### `GET /v1/witnesses`
+
+`{"witnesses": [ {"url": "...", "key_fingerprint": "...", "cosigned_size": 7,
+"last_success": "...", "last_error": "...", "consecutive_failures": 0} ]}`:
+the state of each configured witness, including why the last attempt failed.
+
 ### `GET /v1/consistency?old=<n>&new=<m>`
 
 `{"old": n, "new": m, "proof": ["<hex>", ...]}`: the RFC 6962 consistency proof
@@ -313,7 +355,177 @@ the proof against their root hashes (RFC 9162 section 2.1.4.2).
 
 ## 9. Versioning
 
-`forelock-proof` version 1 is this document. Any incompatible change (new hash
-algorithm, new signature scheme, witness cosignatures) will use a new
-`version` and new `forelock-*-v2` canonical-form tags, so old and new evidence can
-never be confused.
+`forelock-proof` version 1 is sections 1 to 9. Version 2 is version 1 plus the
+optional `cosignatures` array: the bundle, entry, checkpoint and Merkle formats
+are unchanged, so a Phase 1 verifier still understands every field of a
+version 2 bundle except `cosignatures` and rejects the file only because of the
+version number. A bundle is written as version 2 only when cosignatures are
+attached (`forelock anchor --wait-witnesses`); otherwise it stays version 1.
+
+Any incompatible change (new hash algorithm, new signature scheme) will use a
+new `version` and new `forelock-*-v2` canonical-form tags, so old and new
+evidence can never be confused.
+
+## 10. Witness cosignatures
+
+A witness is an independent party with its own ML-DSA-65 key (section 5 format,
+fingerprint as in section 5). It attests: "I saw this tree head at this time,
+and it extends every tree head I cosigned before." A cosignature is:
+
+```json
+{
+  "witness": "<hex fingerprint of the witness key>",
+  "timestamp": "2026-12-03T14:51:03Z",
+  "signature": "<base64, 3309 bytes decoded>"
+}
+```
+
+* `witness` only helps a verifier pick the right trusted key. It is never
+  trusted by itself: a cosignature counts only if it verifies under a trusted
+  key whose fingerprint equals `witness`.
+* `timestamp` is the witness's own clock when it observed the checkpoint, UTC,
+  whole seconds. It is independent of the log's `checkpoint.timestamp`.
+
+### Cosignature canonical form (the signed bytes)
+
+Five lines, each terminated by `\n`:
+
+```
+forelock-cosignature-v1
+<origin>
+<tree_size, decimal, no leading zeros>
+<root_hash, 64 lowercase hex>
+<witness timestamp, UTC, formatted YYYY-MM-DDTHH:MM:SSZ>
+```
+
+Example:
+
+```
+forelock-cosignature-v1
+forelock-log/209bb66393507e78
+1
+e2233e7f8b8bc1cc87e09a44a4cc3b88bb7075b80e8fc0558890afa96167853c
+2026-12-03T14:51:03Z
+```
+
+The signature is ML-DSA-65 (pure `ML-DSA.Sign`) with the **context string**
+`forelock-cosignature-v1` (ASCII, 23 bytes). The context differs from the
+checkpoint context (`forelock-checkpoint-v1`), so a cosignature never verifies
+as a checkpoint signature and vice versa, even if a key were reused.
+
+The log's own checkpoint signature and timestamp are deliberately **not**
+covered: a cosignature is about the tree head (origin, size, root) and the
+witness's time of observation. The log's signature on the checkpoint is
+verified separately (section 6, step 7).
+
+### Counting a quorum
+
+Given a checkpoint, the cosignatures in the bundle and a set of trusted witness
+public keys, the count is the number of **distinct trusted keys** (by
+fingerprint) that have at least one valid cosignature of exactly that
+checkpoint's `(origin, tree_size, root_hash)`. Consequently:
+
+* several cosignatures by one witness count once (its earliest valid
+  `timestamp` is used);
+* cosignatures by keys that are not trusted, with invalid signatures, or for
+  another tree head are ignored;
+* listing the same trusted key twice does not raise the number of witnesses;
+* a quorum K larger than the number of distinct trusted keys is an error, not
+  a pass.
+
+The reported "witnessed no later than" time is the K-th earliest valid witness
+`timestamp`: the time by which K independent witnesses had all seen the
+checkpoint.
+
+### What a witness checks before it signs
+
+1. The checkpoint is signed by the one log key the witness was set up with, and
+   has the origin it follows (fixed at setup, or by the first checkpoint).
+2. The checkpoint is not dated more than 10 minutes ahead of the witness's own
+   clock.
+3. Against its stored state (the last checkpoint it cosigned):
+   * a smaller tree size is refused (stale);
+   * the same size with a different root is refused (split view); the same size
+     with the same root returns the stored cosignature unchanged;
+   * a larger size needs a valid RFC 6962 consistency proof from the stored
+     size and root (nothing is needed from the empty tree), and a timestamp not
+     earlier than the stored checkpoint's;
+4. The new state is written durably (temporary file, fsync, rename, directory
+   fsync) **before** the cosignature is returned.
+
+The witness keeps only its latest cosigned checkpoint and cosignature
+(`state.json`).
+
+## 11. Witness HTTP API
+
+All bodies are JSON; every error, including 404 and 405, is
+`{"error": "<message>"}`. Request bodies are limited to 1 MiB.
+
+### `POST /v1/cosign`
+
+Request:
+
+```json
+{
+  "checkpoint": { "origin": "...", "tree_size": 7, "root_hash": "...", "timestamp": "...", "signature": "..." },
+  "consistency_proof": ["<hex>", "..."]
+}
+```
+
+`consistency_proof` is the RFC 6962 proof from the witness's last cosigned size
+to `checkpoint.tree_size`; it is an empty array when the witness has no state,
+when its last size was 0, or when the sizes are equal. Unknown fields are
+rejected. Response `200`: `{"cosignature": { ... }}`.
+
+Errors: `400` malformed JSON; `405`; `409` a refusal that is evidence about the
+log (inconsistent with the stored checkpoint, stale, or dated too far in the
+future); `413` body too large; `422` an invalid checkpoint (not signed by the
+pinned log key, another origin, malformed proof); `500` the state could not be
+stored.
+
+### `GET /v1/state`
+
+```json
+{
+  "origin": "forelock-log/209bb66393507e78",
+  "log_key_fingerprint": "<hex>",
+  "witness": { "key_fingerprint": "<hex>", "public_key": "<base64>" },
+  "state": { "checkpoint": { ... }, "cosignature": { ... } }
+}
+```
+
+`origin` and `state` are absent until the first cosignature (`origin` is present
+earlier if it was configured). A log uses this to learn the witness's key and
+current size.
+
+## 12. Witness directory and checkpoint feed
+
+`forelock witness init` creates a directory with `witness.json` (version and
+optional pinned origin, written last), `witness.key` (private key, mode 0600),
+`witness.pub` (publish this), `log.pub` (the one log key followed) and, after
+the first cosignature, `state.json` (mode 0600).
+
+A log started with witnesses stores each verified cosignature in
+`cosignatures.jsonl` in its directory: one JSON line per cosignature,
+`{"checkpoint": <signed checkpoint>, "cosignature": <cosignature>}`, append-only
+and fsynced.
+
+`forelock feed append` appends records to a git-tracked checkpoint feed,
+`checkpoints-feed/<origin>.jsonl`, where `/` in the origin is written `%2F`,
+`:` is written `%3A` and `%` is written `%25`. One record per line:
+
+```json
+{
+  "format": "forelock-checkpoint-feed",
+  "version": 1,
+  "log_key_fingerprint": "<hex>",
+  "checkpoint": { ... },
+  "cosignatures": [ { ... } ]
+}
+```
+
+A feed file is valid if every line parses strictly, every checkpoint is signed
+by the trusted log key, the origin never changes, and tree sizes and timestamps
+never decrease; two lines for the same size must carry the same root (a
+different root would be proof that the log equivocated). See
+[external-anchoring.md](external-anchoring.md).
