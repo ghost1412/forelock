@@ -81,7 +81,8 @@ type Signal struct {
 	// Sources are http(s) URLs of the public material the statement rests on.
 	Sources []string `json:"sources"`
 	// LastReviewed is the date (YYYY-MM-DD) a maintainer last checked the
-	// signal against its sources.
+	// signal against its sources. It is empty only while NeedsReview is set,
+	// meaning no maintainer has reviewed the signal yet.
 	LastReviewed string `json:"last_reviewed"`
 	// NeedsReview marks a signal whose wording or status a maintainer has
 	// not yet confirmed at the sources.
@@ -142,7 +143,12 @@ func (sg Signal) Validate() error {
 	if err := checkText("summary", sg.Summary, maxSummary, false); err != nil {
 		return err
 	}
-	if _, err := time.Parse(dateLayout, sg.LastReviewed); err != nil {
+	if sg.LastReviewed == "" {
+		// A draft that no maintainer has confirmed yet has no review date.
+		if !sg.NeedsReview {
+			return errors.New("last_reviewed is required once needs_review is cleared")
+		}
+	} else if _, err := time.Parse(dateLayout, sg.LastReviewed); err != nil {
 		return fmt.Errorf("last_reviewed %q is not a YYYY-MM-DD date", sg.LastReviewed)
 	}
 	if len(sg.Sources) == 0 {

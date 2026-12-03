@@ -63,14 +63,17 @@
     if (sg.needs_review) {
       tags.appendChild(el("span", "tag warn", "needs maintainer review"));
     }
+    var neverReviewed = !sg.last_reviewed;
     var reviewed = new Date(sg.last_reviewed + "T00:00:00Z");
-    if (isNaN(reviewed) || daysBetween(reviewed, generated) > STALE_DAYS) {
+    if (neverReviewed) {
+      tags.appendChild(el("span", "tag warn", "not yet reviewed by a maintainer"));
+    } else if (isNaN(reviewed) || daysBetween(reviewed, generated) > STALE_DAYS) {
       tags.appendChild(el("span", "tag warn", "stale: not reviewed for over " + STALE_DAYS + " days"));
     }
     li.appendChild(tags);
     li.appendChild(el("h3", null, sg.title));
     li.appendChild(el("p", null, sg.summary));
-    li.appendChild(el("p", "reviewed", "Last reviewed " + sg.last_reviewed + ". Curated by project maintainers, verify at source."));
+    li.appendChild(el("p", "reviewed", (neverReviewed ? "Draft: no maintainer has reviewed this signal yet." : "Last reviewed " + sg.last_reviewed + ".") + " Curated by project maintainers, verify at source."));
     var ul = el("ul", "sources");
     (sg.sources || []).forEach(function (u) {
       var item = el("li");
@@ -102,7 +105,9 @@
       showProblem("The level in this feed (" + level + ") does not match its signals (" + computed + "). Do not trust this feed; verify it with the command line tool.");
       level = "ALERT";
     }
-    setLevel(level, LEVEL_TEXT[level], "Feed generated " + generated.toISOString().replace(".000Z", "Z") + ". " + feed.signals.length + " signals.");
+    var unreviewed = feed.signals.filter(function (sg) { return sg.needs_review || !sg.last_reviewed; }).length;
+    var draftNote = unreviewed ? " " + unreviewed + " of " + feed.signals.length + " signals are unreviewed drafts, so treat this level as provisional." : "";
+    setLevel(level, LEVEL_TEXT[level], "Feed generated " + generated.toISOString().replace(".000Z", "Z") + ". " + feed.signals.length + " signals." + draftNote);
 
     var list = $("signals");
     list.textContent = "";

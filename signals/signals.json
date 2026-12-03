@@ -7,12 +7,12 @@
       "title": "NIST post-quantum standards are published",
       "category": "standards-and-guidance",
       "status": "green",
-      "summary": "NIST has standardized post-quantum schemes, including ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and is running further selection and standardization work. NIST has also published draft guidance on transitioning away from quantum-vulnerable algorithms such as RSA and elliptic-curve signatures over the coming years. A published transition timeline is guidance for planning, not evidence that RSA or ECC has been broken. Needs maintainer review: the current status of the draft transition guidance and of any further standards.",
+      "summary": "NIST has standardized post-quantum schemes, including ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and is running further selection and standardization work (it selected HQC as a backup key-establishment algorithm in 2025, and FN-DSA is in progress). NIST has also published draft guidance on transitioning away from quantum-vulnerable algorithms such as RSA and elliptic-curve signatures over the coming years. A published transition timeline is guidance for planning, not evidence that RSA or ECC has been broken. Needs maintainer review: the current status of the draft transition guidance and of any further standards.",
       "sources": [
         "https://csrc.nist.gov/projects/post-quantum-cryptography",
         "https://csrc.nist.gov/pubs/fips/204/final"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -24,7 +24,7 @@
       "sources": [
         "https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -37,7 +37,7 @@
         "https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography",
         "https://www.enisa.europa.eu/"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -45,11 +45,11 @@
       "title": "Public RSA factoring records remain far below deployed key sizes",
       "category": "factoring-records",
       "status": "green",
-      "summary": "The RSA Factoring Challenge page lists which challenge moduli have been publicly factored with classical methods. To the maintainers' knowledge, no RSA modulus of the sizes used in practice (2048 bits and above) has been publicly factored, and the largest challenge number factored in public is far smaller. Needs maintainer review: the current record and its date, and whether any newer public result exists.",
+      "summary": "The RSA Factoring Challenge page lists which challenge moduli have been publicly factored with classical methods. To the maintainers' knowledge, no RSA modulus of the sizes used in practice (2048 bits and above) has been publicly factored, and the largest challenge number factored in public is far smaller (the maintainers recall RSA-250, 829 bits, in 2020). Needs maintainer review: replace the Wikipedia link with a primary source; the current record and its date, and whether any newer public result exists.",
       "sources": [
         "https://en.wikipedia.org/wiki/RSA_Factoring_Challenge"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -57,11 +57,11 @@
       "title": "No public break of the elliptic curves in common use",
       "category": "factoring-records",
       "status": "green",
-      "summary": "Public records for solving the elliptic-curve discrete logarithm problem concern curves much smaller than those used in deployed systems. To the maintainers' knowledge there is no public attack that weakens the standard curves in common use (for example NIST P-256 or Curve25519) beyond generic methods. Needs maintainer review: current record sizes, and a better primary source than the one linked.",
+      "summary": "Public records for solving the elliptic-curve discrete logarithm problem concern curves much smaller than those used in deployed systems. To the maintainers' knowledge there is no public attack that weakens the standard curves in common use (for example NIST P-256 or Curve25519) beyond generic methods. Needs maintainer review: current record sizes, and the source link is only the Certicom home page and must be replaced with the actual challenge or records page.",
       "sources": [
         "https://www.certicom.com/"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -69,11 +69,11 @@
       "title": "No public demonstration of a cryptographically relevant quantum computer",
       "category": "quantum-hardware",
       "status": "green",
-      "summary": "Public quantum computing demonstrations, including error-correction experiments, remain at a scale far below what published estimates say is needed to run Shor's algorithm against deployed RSA or elliptic-curve keys. Hardware roadmaps are ambitious and progress is real, but nothing public shows such a machine today. Needs maintainer review: the latest published hardware milestones and the official sources to cite.",
+      "summary": "Public quantum computing demonstrations, including error-correction experiments, remain at a scale far below what published estimates say is needed to run Shor's algorithm against deployed RSA or elliptic-curve keys. Hardware roadmaps are ambitious and progress is real, but nothing public shows such a machine today. Needs maintainer review: the latest published hardware milestones and additional official sources to cite. The linked source is a published error-correction experiment, not a statement about cryptographic relevance.",
       "sources": [
-        "https://csrc.nist.gov/projects/post-quantum-cryptography"
+        "https://www.nature.com/articles/s41586-024-08449-y"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -85,7 +85,7 @@
       "sources": [
         "https://arxiv.org/abs/2505.15917"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     },
     {
@@ -97,7 +97,7 @@
       "sources": [
         "https://eprint.iacr.org/"
       ],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     }
   ]

@@ -30,7 +30,7 @@ were safe until it.
       "status": "green",
       "summary": "A qualitative, verifiable statement.",
       "sources": ["https://example.org/authoritative-page"],
-      "last_reviewed": "2026-12-03",
+      "last_reviewed": "",
       "needs_review": true
     }
   ]
@@ -48,7 +48,7 @@ were safe until it.
 | `status` | `green` (nothing of concern), `watch` (developing, worth attention), `alert` (credible evidence that a scheme is weakening) |
 | `summary` | non-empty, at most 2000 bytes. Keep it qualitative and checkable |
 | `sources` | 1 to 8 `http(s)` URLs without whitespace, each at most 300 bytes |
-| `last_reviewed` | `YYYY-MM-DD`: the date a maintainer last checked the signal against its sources |
+| `last_reviewed` | `YYYY-MM-DD`: the date a maintainer last checked the signal against its sources. May be empty only while `needs_review` is true |
 | `needs_review` | optional boolean: a maintainer has not yet confirmed this signal's wording or status at the sources |
 
 All text must be valid UTF-8 without control characters (so a value can never
@@ -75,8 +75,8 @@ the RSA Factoring Challenge page, a research paper on resource estimates, the IA
 ePrint archive). **None has yet been checked against its source by a
 maintainer**: every entry carries `needs_review: true`, and the drafting
 environment could not open the URLs, so the links themselves are unverified. The
-`last_reviewed` date of the seed entries is the date they were drafted, not a
-confirmed review. A maintainer must go through each entry, correct it and clear
+`last_reviewed` field of the seed entries is empty: no maintainer has reviewed
+them, and the dashboard shows each as an unreviewed draft. A maintainer must go through each entry, correct it and clear
 the flag before the canary is announced.
 
 ## The aggregate level

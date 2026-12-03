@@ -75,6 +75,7 @@ func TestSignalValidation(t *testing.T) {
 		"javascript url":    func(s *Signals) { s.Signals[0].Sources = []string{"javascript:alert(1)"} },
 		"space in url":      func(s *Signals) { s.Signals[0].Sources = []string{"https://a b"} },
 		"bad date":          func(s *Signals) { s.Signals[0].LastReviewed = "2026-13-40" },
+		"no date, reviewed": func(s *Signals) { s.Signals[0].LastReviewed = ""; s.Signals[0].NeedsReview = false },
 		"too many sources":  func(s *Signals) { s.Signals[0].Sources = make([]string, MaxSources+1) },
 		"invalid utf8":      func(s *Signals) { s.Signals[0].Summary = "\xff\xfe" },
 	}
@@ -84,6 +85,19 @@ func TestSignalValidation(t *testing.T) {
 		if err := s.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// A draft nobody has reviewed has no review date, and counts as stale.
+func TestUnreviewedDraftHasNoDate(t *testing.T) {
+	d := sig("a", Green)
+	d.LastReviewed, d.NeedsReview = "", true
+	s := Signals{SchemaVersion: 1, Notice: "n", Signals: []Signal{d}}
+	if err := s.Validate(); err != nil {
+		t.Fatalf("unreviewed draft rejected: %v", err)
+	}
+	if got := Stale(s.Signals, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)); len(got) != 1 {
+		t.Fatalf("unreviewed draft should be stale, got %v", got)
 	}
 }
 

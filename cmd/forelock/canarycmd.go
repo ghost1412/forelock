@@ -66,14 +66,18 @@ func (c *cli) printLevel(level canary.Level, signals []canary.Signal, now time.T
 		if sg.NeedsReview {
 			flags = append(flags, "needs maintainer review")
 		}
-		if stale[sg.ID] {
+		if stale[sg.ID] && sg.LastReviewed != "" {
 			flags = append(flags, "STALE: not reviewed for over 120 days")
 		}
 		extra := ""
 		if len(flags) > 0 {
 			extra = "  [" + strings.Join(flags, "; ") + "]"
 		}
-		fmt.Fprintf(c.out, "  [%-5s] %s (%s, reviewed %s)%s\n", strings.ToUpper(string(sg.Status)), sg.Title, sg.Category, sg.LastReviewed, extra)
+		reviewed := "reviewed " + sg.LastReviewed
+		if sg.LastReviewed == "" {
+			reviewed = "not yet reviewed"
+		}
+		fmt.Fprintf(c.out, "  [%-5s] %s (%s, %s)%s\n", strings.ToUpper(string(sg.Status)), sg.Title, sg.Category, reviewed, extra)
 		for _, u := range sg.Sources {
 			fmt.Fprintf(c.out, "          source: %s\n", u)
 		}
