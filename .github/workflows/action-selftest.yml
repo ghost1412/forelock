@@ -1,0 +1,41 @@
+name: action-selftest
+
+# Runs the composite action in action.yml exactly as a user's workflow would
+# (uses: ./), against a throwaway local log on the runner. Started by hand from
+# the Actions tab; it is not part of the regular CI.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Create a throwaway log and a file to anchor
+        run: |
+          go run ./cmd/forelock log init --dir "$RUNNER_TEMP/selftest-log"
+          mkdir -p dist
+          echo "action self-test $(date -u +%FT%TZ)" > dist/artifact.txt
+      - name: Anchor and verify with the action
+        id: forelock
+        uses: ./
+        with:
+          paths: dist/**
+          log-dir: ${{ runner.temp }}/selftest-log
+          pubkey: ${{ runner.temp }}/selftest-log/log.pub
+          artifact-name: selftest-proofs
+      - name: Check the proof exists and verifies again
+        env:
+          PROOF_DIR: ${{ steps.forelock.outputs.proof-dir }}
+        run: |
+          set -euo pipefail
+          proof=$(find "$PROOF_DIR" -name '*.qproof' | head -n 1)
+          test -n "$proof"
+          go run ./cmd/forelock verify dist/artifact.txt "$proof" --pubkey "$RUNNER_TEMP/selftest-log/log.pub"

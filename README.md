@@ -8,6 +8,10 @@ evidence that a file, a detached signature or a git commit **already existed
 before Q-Day**, evidence that does not depend on RSA or ECC and that anyone can
 check offline.
 
+> There is no public Forelock log and no independent witness network yet. To
+> use Forelock you run your own log (`forelock log serve`) and, ideally, find
+> independent parties to run witnesses; see [docs/witnesses.md](docs/witnesses.md).
+>
 > Status: Phase 2 (witnesses, canary, GitHub Action), unaudited. Do not use it
 > as your only evidence in a legal setting. Read the
 > [threat model](docs/threat-model.md) first. The GitHub Action and the release
@@ -219,7 +223,8 @@ behind a reverse proxy. The HTTP API is specified in
 
 A signed public status feed about whether RSA and elliptic-curve cryptography are
 still considered safe: `GREEN`, `WATCH` or `ALERT` (or `UNREVIEWED` while the signals are drafts). It only aggregates
-**public, human-curated facts** with links to the sources; it never tests,
+**public facts that the maintainers curate**, with links to the sources, and the
+curation is partly AI-assisted (see the review note below); it never tests,
 attacks or factors anything, and it is informational, not a guarantee.
 
 ```sh
@@ -248,7 +253,7 @@ checksum-verifies) `forelock`, anchors every matched file or git commit, runs
 the step on any problem, and uploads the `.qproof` files as a workflow artifact.
 
 ```yaml
-- uses: ghost1412/forelock@v1        # placeholder: pin the repository and tag you trust
+- uses: ghost1412/forelock@dce46e4e8c3635519f0b741ac0c0a146b1b402b1  # v0.1.0-rc.1; pin a full commit SHA, there is no moving tag
   with:
     paths: dist/**
     server: https://log.example.org
