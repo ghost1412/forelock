@@ -3,6 +3,7 @@ package witness
 import (
 	"errors"
 	"fmt"
+	"github.com/ghost1412/forelock/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -349,7 +350,7 @@ func TestStateFileIsWrittenPrivateAndAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Errorf("state mode %v, want 0600", st.Mode().Perm())
 	}
 }

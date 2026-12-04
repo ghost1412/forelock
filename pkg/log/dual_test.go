@@ -296,7 +296,7 @@ func TestInitDual(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm() != perm {
+		if testutil.PermsEnforced && st.Mode().Perm() != perm {
 			t.Errorf("%s has mode %v, want %v", name, st.Mode().Perm(), perm)
 		}
 	}
@@ -451,7 +451,7 @@ func TestUpgradeKeepsHistory(t *testing.T) {
 		t.Errorf("report %+v", rep)
 	}
 	st, _ := os.Stat(filepath.Join(dir, FileSLHKey))
-	if st.Mode().Perm() != 0o600 {
+	if testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Errorf("slh.key mode %v", st.Mode().Perm())
 	}
 	// Upgrading twice is refused (no signing involved).

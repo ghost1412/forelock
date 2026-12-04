@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/ghost1412/forelock/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +106,7 @@ func TestKeyFiles(t *testing.T) {
 	if err := WritePublicKeyFile(pub, sk.Public()); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(priv); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(priv); testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Errorf("private key mode = %v", st.Mode().Perm())
 	}
 	if err := WritePrivateKeyFile(priv, sk); err == nil {

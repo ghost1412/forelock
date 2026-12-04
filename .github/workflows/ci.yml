@@ -50,3 +50,20 @@ jobs:
             INPUT_PATHS="$work/dist/**" INPUT_LOG_DIR="$work/log" INPUT_PUBKEY="$work/log/log.pub" \
             bash action/anchor.sh
           test -n "$(find "$work/proofs" -name '*.qproof')"
+
+  # The bash demos and the race run stay on Linux. This job checks that the
+  # code builds and the plain tests pass on Windows (file-mode assertions are
+  # skipped there, see docs/threat-model.md).
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: build
+        run: go build -o forelock.exe ./cmd/forelock

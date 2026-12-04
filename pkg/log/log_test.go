@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/ghost1412/forelock/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,7 +183,7 @@ func TestInitCreatesVerifiableEmptyLog(t *testing.T) {
 	if _, err := Init(dir, ""); err == nil {
 		t.Error("second Init in the same directory should fail")
 	}
-	if st, _ := os.Stat(filepath.Join(dir, FileKey)); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(filepath.Join(dir, FileKey)); testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Errorf("key mode %v", st.Mode().Perm())
 	}
 	rep, err := Verify(dir)

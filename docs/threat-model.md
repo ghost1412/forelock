@@ -296,6 +296,19 @@ proof and ML-DSA signature before writing a proof, and pins the key with
 
 Forelock contains no code that attacks or breaks any cryptographic scheme.
 
+## Private key files on Windows
+
+On Linux and macOS Forelock writes private keys (`log.key`, `slh.key`,
+`witness.key`, `canary.key`) and the witness `state.json` with mode 0600, so
+only the owner can read them. **Windows does not enforce Unix mode bits**: a
+file created with mode 0600 reports `-rw-rw-rw-` there, and access is decided
+by the NTFS ACLs of the containing folder. Forelock does not change ACLs.
+On Windows, keep log, witness and canary directories inside a folder only
+your account can read (your user profile is normally private to you and
+administrators), do not place them in shared or synced folders, and do not
+rely on the file mode. The tests skip their file-mode assertions on Windows
+for this reason.
+
 ## Still out of scope (as of Phase 2)
 
 Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps

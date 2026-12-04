@@ -47,7 +47,7 @@ func TestDualCLIEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm() != perm {
+		if testutil.PermsEnforced && st.Mode().Perm() != perm {
 			t.Errorf("%s mode %v, want %v", name, st.Mode().Perm(), perm)
 		}
 	}

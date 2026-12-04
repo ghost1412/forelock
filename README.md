@@ -59,6 +59,9 @@ after cannot be told from a forgery.
 
 You need Go 1.25 or later (the CIRCL dependency requires it).
 
+On Windows, private key files are not protected by file modes; see
+[Private key files on Windows](docs/threat-model.md#private-key-files-on-windows).
+
 ```sh
 # Build the single binary
 go build -o forelock ./cmd/forelock

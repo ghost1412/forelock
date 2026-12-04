@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/ghost1412/forelock/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,7 +55,7 @@ func TestCanaryCLI(t *testing.T) {
 
 	mustOK(t, "canary", "keygen", "--out-dir", dir)
 	key, pub := filepath.Join(dir, "canary.key"), filepath.Join(dir, "canary.pub")
-	if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(key); err != nil || testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Fatalf("private key: %v %v", st, err)
 	}
 	mustFail(t, "canary", "keygen", "--out-dir", dir) // never overwrites a key

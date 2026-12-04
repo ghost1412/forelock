@@ -93,7 +93,7 @@ func TestSLHKeyFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if testutil.PermsEnforced && st.Mode().Perm() != 0o600 {
 		t.Errorf("private key mode is %v, want 0600", st.Mode().Perm())
 	}
 	raw, _ := os.ReadFile(privPath)
