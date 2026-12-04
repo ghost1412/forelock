@@ -345,7 +345,9 @@ Phase 2 status, piece by piece:
   (tested, including a log with three witnesses and a split-view attempt)
 - [x] External anchoring: an `Anchorer` interface and a git-tracked checkpoint feed
   (`forelock feed`), plus an OpenTimestamps anchorer (`forelock ots`, tested against
-  a fake calendar only; no real calendar has been reached yet)
+  a fake calendar in tests; `ots stamp` was also accepted by the four public
+  calendars on 2026-12-04, and `ots upgrade` plus Bitcoin confirmation have not
+  been run against them yet)
 - [x] Canary: signals schema, aggregate level, signed feed, `forelock canary`,
   static dashboard in `web/canary/`
 - [x] Written, **not yet run on GitHub**: the composite action (its script is

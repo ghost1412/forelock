@@ -1,0 +1,11 @@
+# Golden proofs, keys and test vectors are byte-exact inputs. Never convert
+# their line endings (a Windows checkout with core.autocrlf=true otherwise
+# changes their digests and the tests fail).
+**/testdata/** -text
+*.qproof -text
+*.ots -text
+*.pub -text
+*.key -text
+
+# Shell scripts must keep LF so they run under bash on every platform.
+*.sh text eol=lf

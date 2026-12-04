@@ -81,12 +81,17 @@ commit dates are set by the committer, so the feed shows **order** and
 **non-equivocation** convincingly, but the time of a record is only as good as
 the host's own record of when the commit was pushed.
 
-## OpenTimestamps (implemented, not yet run against a real calendar)
+## OpenTimestamps (implemented; stamping tested against real calendars)
 
 [OpenTimestamps](https://opentimestamps.org/) (OTS) timestamps a hash by sending
 it to a **calendar server**, which aggregates many hashes into a Merkle tree and
 commits the root to a Bitcoin transaction. Forelock stamps one value per
-checkpoint and keeps the receipt as a sidecar file. The point is to answer "I
+checkpoint and keeps the receipt as a sidecar file. On 2026-12-04 `forelock ots
+stamp` was run from a Windows 11 PC against the four default public calendars
+(a.pool.opentimestamps.org, b.pool.opentimestamps.org, a.pool.eternitywall.com
+and ots.btc.catallaxy.com): all four accepted the stamp and `forelock ots verify`
+reported it as pending, as expected. `ots upgrade` and the Bitcoin confirmation
+have not been exercised against the real services yet. The point is to answer "I
 still trust your log operator's clock": a verifier can get a lower bound on when a
 checkpoint existed that does not depend on the operator, on the witnesses, or on
 Forelock.
