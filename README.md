@@ -59,6 +59,45 @@ Anchoring *now* is the point: a signature anchored today is dated by evidence
 that stays trustworthy after Q-Day, while a signature first shown the day
 after cannot be told from a forgery.
 
+## Install
+
+**Download a release** (no Go needed). Get the file for your system and
+`SHA256SUMS` from the [latest release](https://github.com/ghost1412/forelock/releases):
+
+| System | File |
+|---|---|
+| Windows, 64-bit Intel/AMD (most PCs) | `forelock_<version>_windows_amd64.exe` |
+| Windows on ARM | `forelock_<version>_windows_arm64.exe` |
+| macOS, Apple Silicon (M1 and later) | `forelock_<version>_darwin_arm64` |
+| macOS, Intel | `forelock_<version>_darwin_amd64` |
+| Linux, Intel/AMD | `forelock_<version>_linux_amd64` |
+| Linux, ARM | `forelock_<version>_linux_arm64` |
+
+Check the download against the published checksum before running it. The
+binaries are not code-signed, so Windows SmartScreen may warn about an unknown
+publisher; the checksum is how you confirm the file is the one that was built.
+
+```sh
+# Linux and macOS (use `shasum -a 256` on macOS)
+sha256sum -c SHA256SUMS --ignore-missing
+chmod +x forelock_*_linux_amd64 && ./forelock_*_linux_amd64 version
+```
+
+```powershell
+# Windows PowerShell: compare this value with the matching line in SHA256SUMS
+Get-FileHash .\forelock_<version>_windows_amd64.exe -Algorithm SHA256
+.\forelock_<version>_windows_amd64.exe version
+```
+
+The release is a pre-release (`v0.1.0-rc.1`): unaudited, see the
+[threat model](docs/threat-model.md).
+
+**Or build from source** with Go 1.25 or later:
+
+```sh
+go install github.com/ghost1412/forelock/cmd/forelock@latest
+```
+
 ## 30-second quickstart
 
 You need Go 1.25 or later (the CIRCL dependency requires it).
