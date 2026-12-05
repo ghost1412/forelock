@@ -109,6 +109,7 @@ func (c *cli) canaryKeygen(args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "Created a canary signing key\n")
+	c.noteKeyFiles()
 	fmt.Fprintf(c.out, "  fingerprint: %s\n", sk.Public().Fingerprint())
 	fmt.Fprintf(c.out, "  public key:  %s   (publish it; verifiers pin it with --pubkey)\n", pubPath)
 	fmt.Fprintf(c.out, "  private key: %s   (keep secret; never commit it. In CI store it as a repository secret)\n", keyPath)

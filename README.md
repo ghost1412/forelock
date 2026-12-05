@@ -443,8 +443,12 @@ be: the canary only observes.
 ```sh
 gofmt -l .        # must print nothing
 go vet ./...
-go test -race ./...
+go test ./...         # includes the slow dual-signing tests
+go test -race ./...   # skips those; run both
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for where help is most useful and the ground
+rules (no home-made cryptography, strict parsers, honest docs).
 
 ## License
 

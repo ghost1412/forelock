@@ -147,7 +147,7 @@ func TestShippedSignalsAreValid(t *testing.T) {
 	}
 }
 
-func signedFeed(t *testing.T, st ...Status) (*Feed, *pqsig.PrivateKey) {
+func signedFeed(t testing.TB, st ...Status) (*Feed, *pqsig.PrivateKey) {
 	t.Helper()
 	sk, err := pqsig.GenerateKey()
 	if err != nil {

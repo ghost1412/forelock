@@ -1,0 +1,24 @@
+name: Canary signal correction
+description: A canary signal is wrong, out of date, or needs a better source
+labels: ["canary"]
+body:
+  - type: input
+    id: signal
+    attributes:
+      label: Which signal
+      description: The title or id from signals/signals.json
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Primary sources
+      description: Links to pages you opened (standards bodies, the researchers' own announcement, a university or lab page). News coverage alone is not enough.
+    validations:
+      required: true

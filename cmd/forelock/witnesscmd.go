@@ -49,6 +49,7 @@ func (c *cli) witnessInit(args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "Created a new witness in %s\n", *dir)
+	c.noteKeyFiles()
 	fmt.Fprintf(c.out, "  key fingerprint: %s\n", pk.Fingerprint())
 	fmt.Fprintf(c.out, "  follows log key: %s\n", logKey.Fingerprint())
 	fmt.Fprintf(c.out, "  public key:      %s   (publish this; verifiers pass it with --witness-key)\n", filepath.Join(*dir, witness.FilePub))

@@ -65,6 +65,7 @@ func (c *cli) logInit(args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "Created a new log in %s\n", *dir)
+	c.noteKeyFiles()
 	fmt.Fprintf(c.out, "  origin:          %s\n", rep.Latest.Origin)
 	fmt.Fprintf(c.out, "  key fingerprint: %s\n", pk.Fingerprint())
 	fmt.Fprintf(c.out, "  public key:      %s   (publish this; verifiers pin it with --pubkey)\n", filepath.Join(*dir, log.FilePub))
@@ -105,6 +106,7 @@ func (c *cli) logUpgrade(args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "Upgraded the log in %s to dual signing\n", *dir)
+	c.noteKeyFiles()
 	fmt.Fprintf(c.out, "  history:    %d earlier checkpoint(s) left untouched (ML-DSA-65 only)\n", before.Checkpoints)
 	fmt.Fprintf(c.out, "  new:        every checkpoint from size %d on carries both signatures\n", rep.Latest.TreeSize)
 	fmt.Fprintf(c.out, "  key fingerprint: %s\n", rep.KeyFingerprint)
