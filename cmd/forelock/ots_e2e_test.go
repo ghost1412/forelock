@@ -248,7 +248,8 @@ func TestOTSEndToEnd(t *testing.T) {
 	raw, _ := os.ReadFile(otsFile)
 	tampered := filepath.Join(dir, "tampered.ots")
 	bad := append([]byte(nil), raw...)
-	i := strings.Index(string(bad), string(cal.pre)) // the prepend argument in the path
+	// Last match: the file's digest comes first and may contain the same bytes.
+	i := strings.LastIndex(string(bad), string(cal.pre)) // the prepend argument in the path
 	if i < 0 {
 		t.Fatal("could not find the path bytes to tamper with")
 	}
