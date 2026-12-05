@@ -245,6 +245,32 @@ still need a maintainer's spot-check; the NSA CNSA 2.0 signal is unreviewed**. S
 [docs/canary.md](docs/canary.md) for the schema, the signed format, publishing
 to GitHub Pages and the (research-only) tripwire idea.
 
+### Canary signing key
+
+The published canary feed is signed with an ML-DSA-65 key whose fingerprint
+(SHA-256 of the public key) is:
+
+```
+8221bfc11359b10ae730839c55195b74ef2666e958e8b65256eaef4a3bdce8b7
+```
+
+The same fingerprint is shown at the bottom of the
+[dashboard](https://ghost1412.github.io/forelock/). To check a feed yourself,
+download `feed.json` and `canary.pub` from the dashboard's site, confirm that
+`canary.pub` has the fingerprint above, and run `canary verify`:
+
+```sh
+# the fingerprint is the SHA-256 of the key bytes (the base64 body of the PEM file)
+grep -v -- '-----' canary.pub | base64 -d | sha256sum
+
+forelock canary verify feed.json --pubkey canary.pub
+```
+
+(On Windows run the first command in Git Bash or WSL.)
+
+Only trust a feed that verifies under a key whose fingerprint you obtained from
+this repository and not from the same page that serves the feed.
+
 ## GitHub Action
 
 `action.yml` is a composite action, "Forelock Anchor": it builds (or downloads and
