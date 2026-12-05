@@ -47,8 +47,16 @@ CI runs the same checks on Linux, and vet and the plain tests on Windows. The
 bash demos in `examples/` run on Linux in CI.
 
 Please add a test for every change, including a tamper or negative case when you
-touch verification. Parsers have fuzz targets (`go test -fuzz FuzzParse ./pkg/proof`);
-a short fuzz run on anything you change is welcome.
+touch verification. Parsers have fuzz targets; a short fuzz run on anything you
+change is welcome:
+
+```sh
+go test ./pkg/proof -run '^$' -fuzz '^FuzzParse$' -fuzztime 40s -fuzzminimizetime 1x
+```
+
+Keep `-fuzzminimizetime 1x` for short runs. Some seeds are tens of kilobytes, and
+with the default setting Go can spend the whole run shrinking them instead of
+testing new inputs.
 
 ## Commits and pull requests
 

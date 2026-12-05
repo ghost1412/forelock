@@ -14,7 +14,8 @@ check offline.
 >
 > Status: Phase 2 (witnesses, canary, GitHub Action), unaudited. Do not use it
 > as your only evidence in a legal setting. Read the
-> [threat model](docs/threat-model.md) first. Parts of the code and
+> [threat model](docs/threat-model.md) and the
+> [production readiness gaps](docs/production-readiness.md) first. Parts of the code and
 > documentation were written with an AI assistant. See [Roadmap](#roadmap).
 
 ## What it is
