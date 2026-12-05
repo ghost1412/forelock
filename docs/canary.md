@@ -224,8 +224,7 @@ Setup, once:
    and delete the local copy of the private key (or keep it offline).
 3. Enable GitHub Pages with source "GitHub Actions".
 
-No private key is, or ever should be, committed to the repository. The workflow
-has not been run (it can only run on GitHub).
+No private key is, or ever should be, committed to the repository.
 
 ## Future research: a tripwire key (not implemented)
 

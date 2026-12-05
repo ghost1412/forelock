@@ -29,9 +29,8 @@ brackets>`.
 - [ ] The README and threat model say what the project does **not** do:
       unaudited, not legal advice, not a proof of authorship, witnesses must be
       independent to mean anything.
-- [ ] You have read the module path placeholder note in the README
-      (`github.com/ghost1412/forelock`) and decided whether to rename it first;
-      changing it after launch breaks importers.
+- [ ] You have decided whether to keep the module path
+      (`github.com/ghost1412/forelock`); changing it after launch breaks importers.
 - [ ] A security contact exists (an email alias or GitHub private vulnerability
       reporting is enabled), because launches attract reports.
 - [ ] Issues are enabled, with 3 to 5 `good first issue` items (new artifact

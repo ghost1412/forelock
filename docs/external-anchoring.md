@@ -90,8 +90,10 @@ checkpoint and keeps the receipt as a sidecar file. On 2026-12-04 `forelock ots
 stamp` was run from a Windows 11 PC against the four default public calendars
 (a.pool.opentimestamps.org, b.pool.opentimestamps.org, a.pool.eternitywall.com
 and ots.btc.catallaxy.com): all four accepted the stamp and `forelock ots verify`
-reported it as pending, as expected. `ots upgrade` and the Bitcoin confirmation
-have not been exercised against the real services yet. The point is to answer "I
+reported it as pending, as expected. On 2026-12-05 `ots
+upgrade` fetched Bitcoin attestations from all four, and `ots verify` confirmed
+the one for block 978715 against that block's merkle root as published by a
+public block explorer (not a node of our own). The point is to answer "I
 still trust your log operator's clock": a verifier can get a lower bound on when a
 checkpoint existed that does not depend on the operator, on the witnesses, or on
 Forelock.

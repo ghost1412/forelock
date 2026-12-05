@@ -14,9 +14,8 @@ check offline.
 >
 > Status: Phase 2 (witnesses, canary, GitHub Action), unaudited. Do not use it
 > as your only evidence in a legal setting. Read the
-> [threat model](docs/threat-model.md) first. The GitHub Action and the release
-> and Pages workflows are written but have not yet been run on GitHub; see
-> [Roadmap](#roadmap).
+> [threat model](docs/threat-model.md) first. Parts of the code and
+> documentation were written with an AI assistant. See [Roadmap](#roadmap).
 
 ## What it is
 
@@ -396,7 +395,7 @@ rests on its proof-of-work hash chain) are in
 The core is a Go library: `pkg/hashing`, `pkg/merkle` (RFC 6962 tree, inclusion
 and consistency proofs), `pkg/pqsig` (ML-DSA-65 and SLH-DSA-SHAKE-128s), `pkg/log`, `pkg/proof`,
 `pkg/anchor` (including the `Anchorer` interface, the git feed and the OpenTimestamps anchorer),
-`pkg/ots` (the `.ots` format and calendar protocol), `pkg/witness` and `pkg/canary`. The module path is a placeholder: `github.com/ghost1412/forelock`.
+`pkg/ots` (the `.ots` format and calendar protocol), `pkg/witness` and `pkg/canary`. The module path is `github.com/ghost1412/forelock`.
 
 ## Roadmap
 
@@ -419,12 +418,12 @@ Phase 2 status, piece by piece:
 - [x] External anchoring: an `Anchorer` interface and a git-tracked checkpoint feed
   (`forelock feed`), plus an OpenTimestamps anchorer (`forelock ots`, tested against
   a fake calendar in tests; `ots stamp` was also accepted by the four public
-  calendars on 2026-12-04, and `ots upgrade` plus Bitcoin confirmation have not
-  been run against them yet)
+  calendars on 2026-12-04; `ots upgrade` and verification against a Bitcoin
+  merkle root from a public explorer worked on 2026-12-05)
 - [x] Canary: signals schema, aggregate level, signed feed, `forelock canary`,
   static dashboard in `web/canary/`
-- [x] Written, **not yet run on GitHub**: the composite action (its script is
-  tested locally), `release.yml`, `canary-pages.yml`
+- [x] The composite action (self-test workflow), `release.yml` and
+  `canary-pages.yml`, each run on GitHub
 - [x] Dual signing: optional SLH-DSA-SHAKE-128s second signature on log checkpoints
   (`log init --dual`, `log upgrade --dual`, proof version 3, `verify --pubkey-slh
   --require-both`), tested with NIST ACVP vectors, tamper and downgrade tests and a
