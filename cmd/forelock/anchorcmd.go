@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -113,6 +115,9 @@ func (c *cli) anchorCmd(args []string) error {
 	)
 	if *serverURL != "" {
 		client = &anchor.Client{BaseURL: *serverURL, Token: os.Getenv("FORELOCK_TOKEN")}
+		if u, err := url.Parse(*serverURL); err == nil && client.Token != "" && u.Scheme == "http" && !loopbackAddr(net.JoinHostPort(u.Hostname(), "80")) {
+			fmt.Fprintln(c.err, "warning: FORELOCK_TOKEN is sent unencrypted over http://; use https")
+		}
 		submitter = client
 	} else {
 		d := *dir

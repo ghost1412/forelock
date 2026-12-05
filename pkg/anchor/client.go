@@ -46,11 +46,7 @@ func (c *Client) Submit(ctx context.Context, entries []log.Entry) (*log.Result, 
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 60 * time.Second}
-	}
-	resp, err := hc.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +72,41 @@ func (c *Client) Submit(ctx context.Context, entries []log.Entry) (*log.Result, 
 		return nil, fmt.Errorf("decoding server response: %w", err)
 	}
 	return &res, nil
+}
+
+// maxRetryWait is the longest Retry-After the client waits out.
+const maxRetryWait = 30 * time.Second
+
+// do sends req, waiting and trying again while the server answers 429 with a
+// short Retry-After. A server refuses with 429 before it acts on a request, so
+// sending a submission again does not append it twice.
+func (c *Client) do(req *http.Request) (*http.Response, error) {
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	for try := 1; ; try++ {
+		resp, err := hc.Do(req)
+		if err != nil || resp.StatusCode != http.StatusTooManyRequests || try == 10 {
+			return resp, err
+		}
+		secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+		wait := time.Duration(secs) * time.Second
+		if err != nil || wait <= 0 || wait > maxRetryWait {
+			return resp, nil
+		}
+		resp.Body.Close()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(wait):
+		}
+		if req.GetBody != nil {
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
+	}
 }
 
 // ErrNotCosignedYet is returned by Client.Cosigned when the log has no
@@ -139,11 +170,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	if err != nil {
 		return err
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 60 * time.Second}
-	}
-	resp, err := hc.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}

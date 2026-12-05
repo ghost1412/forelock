@@ -103,3 +103,19 @@ func TestClientSendsToken(t *testing.T) {
 		t.Errorf("submission with the token: %v", err)
 	}
 }
+
+// A batch of submissions larger than the burst waits and finishes.
+func TestClientWaitsOutRateLimit(t *testing.T) {
+	srv := serve(t, WithRateLimit(2, 2)) // burst of eight
+	c := &anchor.Client{BaseURL: srv.URL}
+	for i := 0; i < 11; i++ {
+		if _, err := c.Checkpoint(context.Background()); err != nil {
+			t.Fatalf("read %d: %v", i, err)
+		}
+	}
+	for i := 0; i < 10; i++ {
+		if _, err := c.Submit(context.Background(), []log.Entry{entry("batch")}); err != nil {
+			t.Fatalf("submission %d: %v", i, err)
+		}
+	}
+}

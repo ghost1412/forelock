@@ -245,7 +245,7 @@ func readTokens(path string) ([]string, error) {
 		return nil, err
 	}
 	var tokens []string
-	for _, line := range strings.Split(string(data), "\n") {
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		if t := strings.TrimSpace(line); t != "" {
 			tokens = append(tokens, t)
 		}

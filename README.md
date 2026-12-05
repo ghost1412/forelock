@@ -266,8 +266,13 @@ On an address other machines can reach, the server refuses to start without
 `--token-file` unless you pass `--open-append`. Each client address is limited to
 `--rate` appends and `--read-rate` reads per second. The server speaks plain
 HTTP, so across a network put a TLS reverse proxy in front of it, or the token
-travels in the clear; behind a proxy all clients share one address, so rate
-limit at the proxy and set `--rate 0 --read-rate 0`. A log folder has one writer at a time: while a server
+travels in the clear. **Behind a proxy, still use `--token-file`:** the server
+then listens on a local address, so it starts without one and anyone who reaches
+the proxy could append. All clients also share the proxy's address there, so rate
+limit at the proxy and set `--rate 0 --read-rate 0`. The GitHub Action takes the
+token as its `token` input.
+
+A log folder has one writer at a time: while a server
 has it, `forelock anchor --dir` on the same folder is refused, so use
 `--server`. The HTTP API is specified in
 [docs/proof-format.md](docs/proof-format.md).

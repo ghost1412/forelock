@@ -39,7 +39,7 @@ func (s *server) authorized(r *http.Request) bool {
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return false
 	}
-	sum := sha256.Sum256([]byte(token))
+	sum := sha256.Sum256([]byte(strings.TrimSpace(token)))
 	found := 0
 	for _, want := range s.tokens {
 		found |= subtle.ConstantTimeCompare(sum[:], want[:])
@@ -61,13 +61,21 @@ func (s *server) limit(h http.Handler) http.Handler {
 		if err != nil {
 			host = r.RemoteAddr
 		}
-		if wait := l.take(host, time.Now()); wait > 0 {
+		if wait := l.take(clientKey(host), time.Now()); wait > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 			writeError(w, http.StatusTooManyRequests, "too many requests; retry later")
 			return
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// clientKey groups IPv6 addresses by /64, which one client usually holds.
+func clientKey(host string) string {
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		return ip.Mask(net.CIDRMask(64, 128)).String()
+	}
+	return host
 }
 
 // limiter is a token bucket per client.

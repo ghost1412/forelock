@@ -41,6 +41,9 @@ if ((INPUT_QUORUM > 0)); then
 	[[ -n "$INPUT_WITNESS_KEYS" ]] || die "quorum needs witness-keys"
 fi
 
+# `forelock anchor` reads the append token from the environment.
+if [[ -n "${INPUT_TOKEN:-}" ]]; then export FORELOCK_TOKEN="$INPUT_TOKEN"; fi
+
 # ---- the forelock binary
 install_forelock() {
 	if [[ -n "${FORELOCK_BIN:-}" ]]; then

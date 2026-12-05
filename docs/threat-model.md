@@ -79,9 +79,9 @@ trust root, and it has real consequences:
   self-contained, so a holder of a `.qproof` and the log public key loses
   nothing. But if you have not kept the `.qproof`, a vanished log cannot
   regenerate it.
-* **Spam and abuse.** The MVP server has no authentication or rate limiting:
-  anybody who can reach it can append (within size limits). Run it on a
-  trusted network or behind a reverse proxy.
+* **Spam and abuse.** Without `--token-file`, anybody who can reach the server
+  can append (within size limits and the rate limit). See "Access to the log
+  server" below.
 
 Witnesses (Phase 2) address backdating, split views and rewriting of history,
 as described in the next section. A proof with no witness quorum is still only

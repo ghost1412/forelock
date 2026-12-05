@@ -13,7 +13,7 @@ const FileLock = "lock"
 
 // ErrLocked means another process (or another Log in this process) is writing
 // to the log directory.
-var ErrLocked = errors.New("another forelock process is using this log; use --server to append through it")
+var ErrLocked = errors.New("another forelock process has this log open (to anchor while a server runs, use --server)")
 
 // lockDir takes the exclusive writer lock of dir. Closing the returned file
 // releases it, and so does the end of the process.

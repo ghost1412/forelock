@@ -26,6 +26,12 @@ inputs:
     description: URL of the log server (forelock log serve). Required unless `log-dir` is given.
     required: false
     default: ""
+  token:
+    description: >-
+      Append token for a server run with `--token-file`. Pass it from a secret,
+      and only use an https server URL.
+    required: false
+    default: ""
   log-dir:
     description: >-
       Directory of a local log to anchor into instead of a server. Only for logs
@@ -87,6 +93,7 @@ runs:
         INPUT_PATHS: ${{ inputs.paths }}
         INPUT_GIT_RANGE: ${{ inputs.git-range }}
         INPUT_SERVER: ${{ inputs.server }}
+        INPUT_TOKEN: ${{ inputs.token }}
         INPUT_LOG_DIR: ${{ inputs.log-dir }}
         INPUT_PUBKEY: ${{ inputs.pubkey }}
         INPUT_WITNESS_KEYS: ${{ inputs.witness-keys }}
