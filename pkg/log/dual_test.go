@@ -481,14 +481,16 @@ func TestUpgradeKeepsHistory(t *testing.T) {
 func TestUpgradeRefusals(t *testing.T) {
 	// None of these reach the signing step.
 	slh, _ := pqsig.GenerateSLHKey()
-	_, dir2 := newLog(t)
+	l2, dir2 := newLog(t)
+	l2.Close() // Upgrade needs the log closed
 	if err := pqsig.WriteSLHPublicKeyFile(filepath.Join(dir2, FileSLHPub), slh.Public()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Upgrade(dir2); err == nil {
 		t.Error("upgrade accepted an orphan slh.pub")
 	}
-	_, dir3 := newLog(t)
+	l3, dir3 := newLog(t)
+	l3.Close()
 	other, _ := pqsig.GenerateSLHKey()
 	_ = pqsig.WriteSLHPrivateKeyFile(filepath.Join(dir3, FileSLHKey), slh)
 	_ = pqsig.WriteSLHPublicKeyFile(filepath.Join(dir3, FileSLHPub), other.Public())
@@ -514,7 +516,8 @@ func TestUpgradeRefusals(t *testing.T) {
 
 func TestUpgradeResumesAfterInterruption(t *testing.T) {
 	testutil.SkipUnderRace(t, "signs a dual checkpoint")
-	_, dir := newLog(t)
+	l, dir := newLog(t)
+	l.Close()
 	// A crash after the keys were written but before the checkpoint.
 	slh, _ := pqsig.GenerateSLHKey()
 	if err := pqsig.WriteSLHPrivateKeyFile(filepath.Join(dir, FileSLHKey), slh); err != nil {

@@ -9,7 +9,6 @@ each gap. See also the [threat model](threat-model.md).
 | Independent security and cryptography audit | Nobody outside the project has checked the formats, the verifier or the signing code. Parts were written with an AI assistant. | A review of [proof-format.md](proof-format.md), the verifier and the signing code by an independent reviewer, with findings fixed |
 | Key rotation and revocation | A leaked or lost key has no recovery path other than publishing a new one | A protocol; see the [draft design](design/key-rotation.md) |
 | Separate custody of the two log keys | `log.key` and `slh.key` sit in one folder, so one stolen copy yields both | A way to hold the keys apart, or in hardware |
-| Lock on the log folder | Two processes writing one log folder is unsafe | An exclusive file lock when a log is opened for writing |
 | Public log and independent witnesses | Without witnesses the log operator is a single point of trust and can backdate | Witnesses run by other people, with different keys and infrastructure |
 | Witness discovery | A verifier has to find witnesses and obtain their keys by hand | A documented, trusted way to list witnesses and their keys |
 | Authentication and rate limits on the servers | Anyone who can reach a log server can append to it | Built-in controls, or a documented reverse proxy setup |

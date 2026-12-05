@@ -255,7 +255,9 @@ present, is hashed and logged.
 ```
 
 The server has no authentication in this phase; keep it on a trusted network or
-behind a reverse proxy. The HTTP API is specified in
+behind a reverse proxy. A log folder has one writer at a time: while a server
+has it, `forelock anchor --dir` on the same folder is refused, so use
+`--server`. The HTTP API is specified in
 [docs/proof-format.md](docs/proof-format.md).
 
 ## The canary

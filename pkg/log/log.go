@@ -54,6 +54,11 @@ func initLog(dir, origin string, dual bool) (*pqsig.PublicKey, *pqsig.SLHPublicK
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, nil, err
 	}
+	lock, err := lockDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer lock.Close()
 	if _, err := os.Stat(filepath.Join(dir, FileConfig)); err == nil {
 		return nil, nil, fmt.Errorf("a log already exists in %s", dir)
 	}
@@ -127,7 +132,7 @@ func initLog(dir, origin string, dual bool) (*pqsig.PublicKey, *pqsig.SLHPublicK
 // rewriting its history: it creates an SLH-DSA-SHAKE-128s key (slh.key,
 // slh.pub) and appends one new checkpoint, dual-signed, for the current tree.
 // Every earlier checkpoint stays exactly as it was (ML-DSA only); every later
-// one carries both signatures. The log must not be open elsewhere.
+// one carries both signatures. It returns ErrLocked if the log is open elsewhere.
 //
 // Upgrade is safe to repeat after a crash: key files already written are
 // reused, and it fails with an error if the log is already dual.
@@ -135,6 +140,11 @@ func Upgrade(dir string) (*pqsig.SLHPublicKey, error) {
 	if _, err := readConfig(dir); err != nil {
 		return nil, err
 	}
+	lock, err := lockDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
 	keyPath, pubPath := filepath.Join(dir, FileSLHKey), filepath.Join(dir, FileSLHPub)
 	var slhSK *pqsig.SLHPrivateKey
 	if _, err := os.Stat(keyPath); err == nil {
@@ -176,7 +186,7 @@ func Upgrade(dir string) (*pqsig.SLHPublicKey, error) {
 	}
 	// Opening a log that has slh.key but a single-signed latest checkpoint
 	// appends the dual-signed checkpoint.
-	l, err := Open(dir)
+	l, err := openLocked(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +243,8 @@ func syncDir(dir string) error {
 }
 
 // Log is an open, writable log. It is safe for concurrent use by multiple
-// goroutines, but only one process may have a log directory open for writing.
+// goroutines. A log directory has one writer: Open holds a lock on it until
+// Close.
 type Log struct {
 	origin string
 	sk     *pqsig.PrivateKey
@@ -249,13 +260,33 @@ type Log struct {
 	entriesSize int64
 	checkpoints *os.File
 	cpSize      int64
+	lock        *os.File // nil when Upgrade holds the lock itself
 }
 
 // Open opens the log in dir for appending and reading. Incomplete trailing
 // lines left by a crash are discarded (they were never acknowledged), and if
 // the last durable entries are not yet covered by a checkpoint a new one is
-// signed.
+// signed. It returns ErrLocked if the log is already open for writing.
 func Open(dir string) (*Log, error) {
+	// Check for a log first, so a wrong path does not leave a lock file behind.
+	if _, err := readConfig(dir); err != nil {
+		return nil, err
+	}
+	lock, err := lockDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	l, err := openLocked(dir)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	l.lock = lock
+	return l, nil
+}
+
+// openLocked is Open for a caller that already holds the directory lock.
+func openLocked(dir string) (*Log, error) {
 	cfg, err := readConfig(dir)
 	if err != nil {
 		return nil, err
@@ -389,11 +420,15 @@ func (l *Log) checkLatest() error {
 // SLH-DSA-SHAKE-128s.
 func (l *Log) Dual() bool { return l.slhSK != nil }
 
-// Close releases the log's files.
+// Close releases the log's files and its lock.
 func (l *Log) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return errors.Join(l.entries.Close(), l.checkpoints.Close())
+	err := errors.Join(l.entries.Close(), l.checkpoints.Close())
+	if l.lock != nil {
+		err = errors.Join(err, l.lock.Close())
+	}
+	return err
 }
 
 // Origin returns the log's origin string.

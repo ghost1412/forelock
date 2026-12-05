@@ -309,12 +309,19 @@ administrators), do not place them in shared or synced folders, and do not
 rely on the file mode. The tests skip their file-mode assertions on Windows
 for this reason.
 
+## One writer per log folder
+
+A log folder has one writer: opening it for writing takes an operating system
+lock on the file `lock` inside it, and a second process is refused. The lock is
+advisory: it stops other Forelock processes, not a person or program that edits
+the files directly, and it may not hold on network file systems.
+
 ## Still out of scope (as of Phase 2)
 
 Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
 attestations are confirmed only against data the verifier supplies), calling
 `anchor.OTS` from the log server, authentication and rate limiting on the log
-and witness servers, multi-process locking of a log or witness directory,
+and witness servers, multi-process locking of a witness directory,
 key rotation and revocation, witness discovery, and independent security audit.
 
 ## The canary
