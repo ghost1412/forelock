@@ -254,8 +254,20 @@ present, is hashed and logged.
 ./forelock anchor contract.txt --server http://127.0.0.1:8080 --pubkey forelock-log/log.pub --force
 ```
 
-The server has no authentication in this phase; keep it on a trusted network or
-behind a reverse proxy. A log folder has one writer at a time: while a server
+Reading is public. To restrict who can append, give the server a file of tokens,
+one per line (long random strings, for example from `openssl rand -hex 32`):
+
+```sh
+./forelock log serve --addr 0.0.0.0:8080 --token-file tokens.txt
+FORELOCK_TOKEN=<token> ./forelock anchor contract.txt --server http://HOST:8080 --pubkey forelock-log/log.pub
+```
+
+On an address other machines can reach, the server refuses to start without
+`--token-file` unless you pass `--open-append`. Each client address is limited to
+`--rate` appends and `--read-rate` reads per second. The server speaks plain
+HTTP, so across a network put a TLS reverse proxy in front of it, or the token
+travels in the clear; behind a proxy all clients share one address, so rate
+limit at the proxy and set `--rate 0 --read-rate 0`. A log folder has one writer at a time: while a server
 has it, `forelock anchor --dir` on the same folder is refused, so use
 `--server`. The HTTP API is specified in
 [docs/proof-format.md](docs/proof-format.md).

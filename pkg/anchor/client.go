@@ -26,6 +26,9 @@ type Client struct {
 	BaseURL string
 	// HTTP is the client used for requests; nil selects one with a timeout.
 	HTTP *http.Client
+	// Token, if set, is sent with submissions as a bearer token, for a server
+	// run with --token-file.
+	Token string
 }
 
 // Submit implements Submitter via POST /v1/entries.
@@ -40,6 +43,9 @@ func (c *Client) Submit(ctx context.Context, entries []log.Entry) (*log.Result, 
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
 	hc := c.HTTP
 	if hc == nil {
 		hc = &http.Client{Timeout: 60 * time.Second}

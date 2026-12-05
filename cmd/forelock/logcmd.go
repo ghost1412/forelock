@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ghost1412/forelock/internal/cosigner"
@@ -121,12 +122,24 @@ func (c *cli) logServe(args []string) error {
 	var witnesses multiFlag
 	fs.Var(&witnesses, "witness", "URL of a witness to request cosignatures from (repeatable)")
 	interval := fs.Duration("witness-interval", cosigner.DefaultInterval, "how often failed or pending witness requests are retried")
+	tokenFile := fs.String("token-file", "", "file of tokens, one per line; appending then needs one of them")
+	openAppend := fs.Bool("open-append", false, "let anyone who can reach a non-local address append, without a token")
+	rate := fs.Float64("rate", 5, "appends per second allowed to each client address (0: no limit)")
+	readRate := fs.Float64("read-rate", 50, "reads per second allowed to each client address (0: no limit)")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 0 {
 		return usageErrorf("log serve takes no arguments")
+	}
+	var tokens []string
+	if *tokenFile != "" {
+		if tokens, err = readTokens(*tokenFile); err != nil {
+			return fmt.Errorf("reading --token-file: %w", err)
+		}
+	} else if !*openAppend && !loopbackAddr(*addr) {
+		return usageErrorf("%s is reachable from other machines: give --token-file, or --open-append to let anyone append", *addr)
 	}
 	l, err := log.Open(*dir)
 	if err != nil {
@@ -135,7 +148,7 @@ func (c *cli) logServe(args []string) error {
 	defer l.Close()
 	logger := slog.New(slog.NewTextHandler(c.err, nil))
 
-	var opts []server.Option
+	opts := []server.Option{server.WithTokens(tokens), server.WithRateLimit(*rate, *readRate)}
 	runCtx, stopCosigner := context.WithCancel(c.ctx)
 	defer stopCosigner()
 	cosDone := make(chan struct{})
@@ -223,4 +236,33 @@ func (c *cli) logVerify(args []string) error {
 			rep.DualCheckpoints, rep.Checkpoints, rep.SLHKeyFingerprint)
 	}
 	return nil
+}
+
+// readTokens returns the non-blank lines of path.
+func readTokens(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var tokens []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if t := strings.TrimSpace(line); t != "" {
+			tokens = append(tokens, t)
+		}
+	}
+	if len(tokens) == 0 {
+		return nil, fmt.Errorf("%s holds no token", path)
+	}
+	return tokens, nil
+}
+
+// loopbackAddr reports whether a listen address is reachable only from this
+// machine.
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }

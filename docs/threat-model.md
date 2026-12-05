@@ -316,12 +316,21 @@ lock on the file `lock` inside it, and a second process is refused. The lock is
 advisory: it stops other Forelock processes, not a person or program that edits
 the files directly, and it may not hold on network file systems.
 
+## Access to the log server
+
+`forelock log serve --token-file` requires a bearer token to append; reads are
+public. The token only limits who can append: it is not part of any proof and
+says nothing about who made an entry. The server has no TLS of its own, so
+without a TLS proxy a token can be read on the network. Rate limits are per TCP
+peer address and ignore forwarding headers; they slow a single noisy client and
+are no defence against many addresses.
+
 ## Still out of scope (as of Phase 2)
 
 Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
 attestations are confirmed only against data the verifier supplies), calling
-`anchor.OTS` from the log server, authentication and rate limiting on the log
-and witness servers, multi-process locking of a witness directory,
+`anchor.OTS` from the log server, authentication and rate limiting on the
+witness server, multi-process locking of a witness directory,
 key rotation and revocation, witness discovery, and independent security audit.
 
 ## The canary

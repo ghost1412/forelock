@@ -112,7 +112,7 @@ func (c *cli) anchorCmd(args []string) error {
 		client    *anchor.Client
 	)
 	if *serverURL != "" {
-		client = &anchor.Client{BaseURL: *serverURL}
+		client = &anchor.Client{BaseURL: *serverURL, Token: os.Getenv("FORELOCK_TOKEN")}
 		submitter = client
 	} else {
 		d := *dir

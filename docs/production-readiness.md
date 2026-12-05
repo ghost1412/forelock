@@ -11,7 +11,7 @@ each gap. See also the [threat model](threat-model.md).
 | Separate custody of the two log keys | `log.key` and `slh.key` sit in one folder, so one stolen copy yields both | A way to hold the keys apart, or in hardware |
 | Public log and independent witnesses | Without witnesses the log operator is a single point of trust and can backdate | Witnesses run by other people, with different keys and infrastructure |
 | Witness discovery | A verifier has to find witnesses and obtain their keys by hand | A documented, trusted way to list witnesses and their keys |
-| Authentication and rate limits on the servers | Anyone who can reach a log server can append to it | Built-in controls, or a documented reverse proxy setup |
+| Server TLS and witness server controls | The servers speak plain HTTP, and the witness server has no authentication or rate limit | A documented TLS proxy setup, and the same controls on the witness server |
 | Runs on macOS and ARM | Those release binaries are built but have not been run | A smoke test of each on real hardware or in CI |
 | Second signature for witnesses and the canary feed | Both rest on ML-DSA alone | Dual signing there too (a format change) |
 | File permissions on Windows | Windows does not enforce the mode bits that protect key files | Setting folder access rules, or a documented requirement |

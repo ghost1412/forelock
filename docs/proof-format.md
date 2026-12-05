@@ -283,12 +283,17 @@ exactly the first `tree_size` entries, never decreases in size or time, is
 consistent with its predecessor (RFC 6962 consistency proof), and that the
 newest checkpoint covers all entries.
 
-A log directory must be opened for writing by one process at a time.
+A log directory must be opened for writing by one process at a time; Forelock
+holds an operating system lock on the file `lock` in it.
 
 ## 8. HTTP API
 
 All bodies are JSON; every error, including 404 and 405, is
 `{"error": "<message>"}`. Request bodies are limited to 4 MiB.
+
+A log server may require `Authorization: Bearer <token>` on `POST /v1/entries`
+(`401` without a valid one), and may answer any request with `429` and a
+`Retry-After` header in seconds when a client sends too many.
 
 ### `POST /v1/entries`
 

@@ -501,3 +501,20 @@ func TestServeAndRemoteAnchor(t *testing.T) {
 		t.Fatal(r.stdout)
 	}
 }
+
+func TestServeRefusesOpenNetworkAddress(t *testing.T) {
+	for addr, local := range map[string]bool{
+		"127.0.0.1:8080": true, "[::1]:8080": true, "localhost:0": true,
+		":8080": false, "0.0.0.0:8080": false, "192.0.2.1:80": false, "example.org:80": false,
+	} {
+		if loopbackAddr(addr) != local {
+			t.Errorf("loopbackAddr(%q) = %v", addr, !local)
+		}
+	}
+	var out, errb bytes.Buffer
+	dir := filepath.Join(t.TempDir(), "none")
+	run(context.Background(), []string{"log", "serve", "--dir", dir, "--addr", "0.0.0.0:0"}, &out, &errb)
+	if !strings.Contains(errb.String(), "--token-file") {
+		t.Errorf("serve on every address without a token: %s", errb.String())
+	}
+}

@@ -34,6 +34,9 @@ type server struct {
 	log    *log.Log
 	logger *slog.Logger
 	cos    *cosigner.Cosigner
+
+	tokens       [][32]byte // SHA-256 of each accepted append token
+	posts, reads *limiter
 }
 
 // Option configures New.
@@ -62,11 +65,16 @@ func New(l *log.Log, logger *slog.Logger, opts ...Option) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
-	return mux
+	return s.limit(mux)
 }
 
 func (s *server) entries(w http.ResponseWriter, r *http.Request) {
 	if !method(w, r, http.MethodPost) {
+		return
+	}
+	if !s.authorized(r) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "this log needs a valid token to append")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
