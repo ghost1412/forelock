@@ -341,7 +341,7 @@ checksum-verifies) `forelock`, anchors every matched file or git commit, runs
 the step on any problem, and uploads the `.qproof` files as a workflow artifact.
 
 ```yaml
-- uses: ghost1412/forelock@dce46e4e8c3635519f0b741ac0c0a146b1b402b1  # v0.1.0-rc.1; pin a full commit SHA, there is no moving tag
+- uses: ghost1412/forelock@d64ee7000e6d3b664b672487438d48465445cb34  # v0.1.0-rc.2; pin a full commit SHA, there is no moving tag
   with:
     paths: dist/**
     server: https://log.example.org
