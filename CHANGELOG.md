@@ -5,6 +5,25 @@ Forelock is an unaudited pre-release. Read
 No file or proof format changed in any release so far: a proof made by
 v0.1.0-rc.1 verifies with later versions and the other way round.
 
+## Unreleased (after v0.1.0-rc.2)
+
+Fixes from an internal, AI-assisted adversarial review (not an independent audit).
+No format changed.
+
+* `forelock verify` with a witness quorum now labels the checkpoint time as the
+  log operator's own claim and points to the witnessed time. Cosignatures do not
+  cover the checkpoint timestamp, so an operator can re-sign a witnessed tree head
+  with an earlier date; a fix needs a new format ([draft](docs/design/cosignature-v2.md)).
+* `verify` warns when a listed witness key is the log's own key.
+* Text from proofs, feeds and signals is escaped before it is printed (control
+  characters, bidirectional overrides).
+* `.ots` files: a limit on operations per node, on attestations and on evaluation
+  work, and a size cap when read. A hostile file could take seconds and hundreds of
+  MB.
+* `forelock canary verify` shows the feed's age and takes `--max-age`.
+* Docs: the backdating limit, parser quirks (case-insensitive keys, last duplicate
+  wins), and that `verify` exits 0 without `--pubkey`.
+
 ## v0.1.0-rc.2
 
 ### Behaviour that may affect existing setups
