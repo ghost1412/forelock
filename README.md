@@ -129,7 +129,10 @@ echo "I, Alice, agree to NOTHING." > forged.txt
 ./forelock log verify
 ```
 
-`examples/demo.sh` runs this sequence in a temporary directory.
+`examples/demo.sh` runs this sequence in a temporary directory. On Windows, `examples\demo.ps1`
+runs a log and a witness with tokens, anchors a file, verifies it and shows a
+changed file failing; its witness is yours, so it demonstrates the mechanics, not
+independent witnessing.
 
 Always pass `--pubkey`. Without it `forelock verify` can only use the public key
 embedded in the proof file, which an attacker can forge along with everything

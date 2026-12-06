@@ -67,6 +67,9 @@ jobs:
         run: go test ./...
       - name: build
         run: go build -o forelock.exe ./cmd/forelock
+      - name: demo (PowerShell)
+        shell: powershell
+        run: ./examples/demo.ps1 -Binary ./forelock.exe
 
   # The release has binaries for macOS (Apple Silicon and Intel) and Linux on
   # ARM. This job builds and tests on each and runs the binary once end to end.
