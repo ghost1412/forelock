@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"github.com/ghost1412/forelock/internal/readcap"
 	"strconv"
 	"strings"
 	"time"
@@ -167,9 +167,12 @@ func ParseFeed(data []byte) (*Feed, error) {
 	return &f, nil
 }
 
+// MaxFeedFileSize bounds a feed file ReadFeed accepts.
+const MaxFeedFileSize = 16 << 20
+
 // ReadFeed loads a feed file.
 func ReadFeed(path string) (*Feed, error) {
-	data, err := os.ReadFile(path)
+	data, err := readcap.File(path, MaxFeedFileSize)
 	if err != nil {
 		return nil, err
 	}

@@ -15,7 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"github.com/ghost1412/forelock/internal/readcap"
 	"regexp"
 	"strings"
 	"time"
@@ -264,7 +264,7 @@ func ParseSignals(data []byte) (*Signals, error) {
 
 // ReadSignals loads and validates a signals.json file.
 func ReadSignals(path string) (*Signals, error) {
-	data, err := os.ReadFile(path)
+	data, err := readcap.File(path, MaxFeedFileSize)
 	if err != nil {
 		return nil, err
 	}
