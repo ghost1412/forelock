@@ -69,6 +69,26 @@ What it does **not** give you (see [threat-model.md](threat-model.md)):
 * This is a design for a small set of independent operators, not a network with
   discovery, membership or incentives.
 
+## Finding witnesses: a convention, not a registry
+
+There is no registry, no directory and no automatic discovery: a verifier
+decides which witnesses to trust and gets their keys by hand. To make that
+workable, a log operator can publish a plain list somewhere they control, for
+example a file in their repository or a page on their site:
+
+```
+log:      forelock-log/7a010d0f31cce639   (key fingerprint 7a010d0f31cce639d8e3...)
+witness:  1acb8571aea306b4...   operator: Example Org   contact: witness@example.org
+witness:  ...
+```
+
+A verifier then fetches each witness's `witness.pub` from its operator, compares
+the fingerprint with the list, and passes the files with `--witness-key` and
+`--quorum K`. Everything on the list is a claim by whoever published it; it is
+trusted exactly as far as the channel it came over. Nothing here is signed or
+checked by Forelock, and the list does not prove that the witnesses are
+independent of the operator. Only you can judge that.
+
 ## Running a witness
 
 You need the log's public key (`log.pub`) from the log operator, obtained over a
