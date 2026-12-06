@@ -298,11 +298,21 @@ Forelock contains no code that attacks or breaks any cryptographic scheme.
 
 ## Private key files on Windows
 
+On Windows `forelock log init` and `log upgrade` restrict the log folder to the
+account that runs them: one access rule, full control for that user, inherited by
+the key files, and cut off from the rules of the parent folder. SYSTEM and the
+Administrators group can still take over any file, as on any Windows machine.
+If the rules cannot be set, or a folder you point `log serve` or `anchor --dir`
+at lets other accounts in, Forelock warns. This covers log folders only: witness
+and canary keys, and logs made by an older version, are not changed. The
+paragraph below describes what applies to those.
+
 On Linux and macOS Forelock writes private keys (`log.key`, `slh.key`,
 `witness.key`, `canary.key`) and the witness `state.json` with mode 0600, so
 only the owner can read them. **Windows does not enforce Unix mode bits**: a
 file created with mode 0600 reports `-rw-rw-rw-` there, and access is decided
-by the NTFS ACLs of the containing folder. Forelock does not change ACLs.
+by the NTFS ACLs of the containing folder. Apart from the log folder (above),
+Forelock does not change ACLs.
 On Windows, keep log, witness and canary directories inside a folder only
 your account can read (your user profile is normally private to you and
 administrators), do not place them in shared or synced folders, and do not

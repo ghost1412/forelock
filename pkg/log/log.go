@@ -62,6 +62,9 @@ func initLog(dir, origin string, dual bool) (*pqsig.PublicKey, *pqsig.SLHPublicK
 	if _, err := os.Stat(filepath.Join(dir, FileConfig)); err == nil {
 		return nil, nil, fmt.Errorf("a log already exists in %s", dir)
 	}
+	// Best effort, and before any key exists: where it fails, the caller's
+	// DirAccess check tells the user the folder is open.
+	_ = restrictDir(dir)
 	sk, err := pqsig.GenerateKey()
 	if err != nil {
 		return nil, nil, err
@@ -145,6 +148,7 @@ func Upgrade(dir string) (*pqsig.SLHPublicKey, error) {
 		return nil, err
 	}
 	defer lock.Close()
+	_ = restrictDir(dir) // best effort; see initLog
 	keyPath, pubPath := filepath.Join(dir, FileSLHKey), filepath.Join(dir, FileSLHPub)
 	var slhSK *pqsig.SLHPrivateKey
 	if _, err := os.Stat(keyPath); err == nil {

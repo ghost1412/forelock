@@ -129,6 +129,7 @@ func (c *cli) anchorCmd(args []string) error {
 			return err
 		}
 		defer l.Close()
+		c.warnOpenFolder(d)
 		submitter = anchor.LocalSubmitter{Log: l}
 	}
 

@@ -14,7 +14,7 @@ each gap. See also the [threat model](threat-model.md).
 | Server TLS and witness server controls | The servers speak plain HTTP, and the witness server has no authentication or rate limit | A documented TLS proxy setup, and the same controls on the witness server |
 | Runs on macOS and ARM | Those release binaries are built but have not been run | A smoke test of each on real hardware or in CI |
 | Second signature for witnesses and the canary feed | Both rest on ML-DSA alone | Dual signing there too (a format change) |
-| File permissions on Windows | Windows does not enforce the mode bits that protect key files | Setting folder access rules, or a documented requirement |
+| File permissions on Windows | Log folders are now restricted to their creator, but witness and canary keys are not, and the rules are checked only on one Windows version | The same for witness and canary key folders, and checks on more systems |
 | Real-world use | No known users, and one OpenTimestamps round trip checked against a public block explorer | Time, users and bug reports |
 
 ## If a time claim matters
