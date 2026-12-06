@@ -131,7 +131,9 @@ Operating notes:
 
 * **Back up the directory, and never run two copies.** Two witness processes
   with the same key and diverging state could be manipulated into cosigning two
-  histories. A restore from an old backup rewinds its memory: restore only if you
+  histories. On one machine the folder is locked, so a second `witness serve` on
+  it is refused; the lock cannot stop you running a copy of the folder somewhere
+  else. A restore from an old backup rewinds its memory: restore only if you
   accept that it will refuse any checkpoint that contradicts what it signed
   after the backup. The state file is only trusted after its signatures check out.
 * **The private key is `witness.key`** (mode 0600). Anyone holding it can sign

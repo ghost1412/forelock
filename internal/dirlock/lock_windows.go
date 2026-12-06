@@ -1,4 +1,4 @@
-package log
+package dirlock
 
 import (
 	"errors"

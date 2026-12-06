@@ -292,6 +292,14 @@ func TestWitnessTokenFromLog(t *testing.T) {
 	}
 	mustOK(t, "verify", f, f+".qproof", "--pubkey", logPub, "--witness-key", filepath.Join(wDir, "witness.pub"), "--quorum", "1")
 
+	// A second witness process on the same folder is refused, and status still works.
+	var o2, e2 bytes.Buffer
+	if code := run(context.Background(), []string{"witness", "serve", "--dir", wDir, "--addr", "127.0.0.1:0"}, &o2, &e2); code == 0 ||
+		!strings.Contains(e2.String(), "another forelock process") {
+		t.Errorf("second witness serve: exit %d, %s", code, e2.String())
+	}
+	mustOK(t, "witness", "status", "--dir", wDir)
+
 	// A witness on an address other machines can reach needs a token file.
 	var out, errb bytes.Buffer
 	run(context.Background(), []string{"witness", "serve", "--dir", wDir, "--addr", "0.0.0.0:0"}, &out, &errb)

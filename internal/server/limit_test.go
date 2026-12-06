@@ -135,6 +135,7 @@ func TestWitnessNeedsTokenToCosign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer w.Close()
 	srv := httptest.NewServer(NewWitness(w, nil, WithTokens([]string{"secret"}), WithRateLimit(0.001, 0.001)))
 	defer srv.Close()
 	// An empty body is refused after authentication (400), never signed.
