@@ -83,6 +83,7 @@ try {
     if ($r.Code -eq 0) { throw "a changed file verified" }
     Write-Host $r.Output
     Write-Host "demo OK"
+    $global:LASTEXITCODE = 0 # the last command was the failing check, on purpose
 }
 finally {
     foreach ($p in $procs) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
