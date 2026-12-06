@@ -46,6 +46,7 @@ func newWitness(t *testing.T, logKey *pqsig.PublicKey) *testWitness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { w.Close() })
 	srv := httptest.NewServer(server.NewWitness(w, nil))
 	t.Cleanup(srv.Close)
 	return &testWitness{w: w, srv: srv, pub: w.PublicKey()}

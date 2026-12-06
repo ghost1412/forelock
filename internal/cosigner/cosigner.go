@@ -74,6 +74,8 @@ type Options struct {
 	// Interval is the retry/poll period; zero selects DefaultInterval.
 	Interval time.Duration
 	Logger   *slog.Logger
+	// Tokens maps a witness URL to the bearer token it needs for cosigning.
+	Tokens map[string]string
 }
 
 // Cosigner collects cosignatures for one log.
@@ -113,7 +115,7 @@ func New(l *log.Log, dir string, urls []string, opts Options) (*Cosigner, error)
 		seen[u] = true
 		c.targets = append(c.targets, &target{
 			url:    u,
-			client: &witness.Client{BaseURL: u},
+			client: &witness.Client{BaseURL: u, Token: opts.Tokens[u]},
 			wake:   make(chan struct{}, 1),
 			status: TargetStatus{URL: u},
 		})

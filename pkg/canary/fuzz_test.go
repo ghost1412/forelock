@@ -1,6 +1,11 @@
 package canary
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // FuzzParseFeed feeds arbitrary bytes to the strict feed parser and, when they
 // parse, to signature verification. Neither may panic. The seeds are a valid
@@ -25,4 +30,19 @@ func FuzzParseFeed(f *testing.F) {
 		_, _ = parsed.Verify(pk)
 		_, _ = parsed.Canonical()
 	})
+}
+
+func TestReadFeedRefusesHugeFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "feed.json")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(MaxFeedFileSize + 1); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := ReadFeed(p); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("a file over the limit: %v", err)
+	}
 }

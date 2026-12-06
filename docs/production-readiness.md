@@ -10,9 +10,9 @@ each gap. See also the [threat model](threat-model.md).
 | Key rotation and revocation | A leaked or lost key has no recovery path other than publishing a new one | A protocol; see the [draft design](design/key-rotation.md) |
 | Separate custody of the two log keys | `log.key` and `slh.key` sit in one folder, so one stolen copy yields both | A way to hold the keys apart, or in hardware |
 | Public log and independent witnesses | Without witnesses the log operator is a single point of trust and can backdate | Witnesses run by other people, with different keys and infrastructure |
-| Witness discovery | A verifier has to find witnesses and obtain their keys by hand | A documented, trusted way to list witnesses and their keys |
-| Server TLS and witness server controls | The servers speak plain HTTP, and the witness server has no authentication or rate limit | A documented TLS proxy setup, and the same controls on the witness server |
-| Runs on macOS and ARM | Those release binaries are built but have not been run | A smoke test of each on real hardware or in CI |
+| Witness discovery | A verifier has to find witnesses and obtain their keys by hand; [witnesses.md](witnesses.md) describes a manual convention, nothing trusted or automatic | A documented, trusted way to list witnesses and their keys |
+| Server TLS | The servers speak plain HTTP, so tokens travel in the clear without a proxy. [self-host.md](self-host.md) has Caddy and nginx examples, both untested | A proxy setup that someone has run, written up with the commands |
+| Runs on macOS and ARM | CI builds, tests and runs the code on macOS (Apple Silicon and Intel) and Linux ARM, but the released binaries themselves have not been downloaded and run there, and Windows on ARM is untested | A person running the release binaries on that hardware |
 | Second signature for witnesses and the canary feed | Both rest on ML-DSA alone | Dual signing there too (a format change) |
 | File permissions on Windows | Log folders are now restricted to their creator, but witness and canary keys are not, and the rules are checked only on one Windows version | The same for witness and canary key folders, and checks on more systems |
 | Real-world use | No known users, and one OpenTimestamps round trip checked against a public block explorer | Time, users and bug reports |

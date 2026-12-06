@@ -69,6 +69,26 @@ What it does **not** give you (see [threat-model.md](threat-model.md)):
 * This is a design for a small set of independent operators, not a network with
   discovery, membership or incentives.
 
+## Finding witnesses: a convention, not a registry
+
+There is no registry, no directory and no automatic discovery: a verifier
+decides which witnesses to trust and gets their keys by hand. To make that
+workable, a log operator can publish a plain list somewhere they control, for
+example a file in their repository or a page on their site:
+
+```
+log:      forelock-log/7a010d0f31cce639   (key fingerprint 7a010d0f31cce639d8e3...)
+witness:  1acb8571aea306b4...   operator: Example Org   contact: witness@example.org
+witness:  ...
+```
+
+A verifier then fetches each witness's `witness.pub` from its operator, compares
+the fingerprint with the list, and passes the files with `--witness-key` and
+`--quorum K`. Everything on the list is a claim by whoever published it; it is
+trusted exactly as far as the channel it came over. Nothing here is signed or
+checked by Forelock, and the list does not prove that the witnesses are
+independent of the operator. Only you can judge that.
+
 ## Running a witness
 
 You need the log's public key (`log.pub`) from the log operator, obtained over a
@@ -88,16 +108,32 @@ forelock witness status
 Publish `forelock-witness/witness.pub` (or its fingerprint, printed by `init` and
 `status`) where verifiers can find it independently of any proof.
 
-The witness endpoint has no authentication: anybody who can reach it can ask for
-a cosignature, but only a checkpoint signed by the pinned log key, consistent
-with the stored history, is ever cosigned, so the only thing a stranger can do
-is waste a little CPU. Request bodies are limited to 1 MiB.
+By default anybody who can reach the witness can ask for a cosignature, but only
+a checkpoint signed by the pinned log key, consistent with the stored history,
+is ever cosigned, so the only thing a stranger can do is waste a little CPU.
+Request bodies are limited to 1 MiB. To restrict who may ask, give the witness a
+file of tokens, one per line, and the log the matching token for each witness:
+
+```sh
+forelock witness serve --addr 0.0.0.0:8081 --token-file witness-tokens.txt
+# on the log operator's side, a file with lines "URL TOKEN":
+forelock log serve --witness https://witness.example.org --witness-token-file sent.txt
+```
+
+On an address other machines can reach, `witness serve` refuses to start without
+`--token-file` unless you pass `--open-cosign`. Each client address is limited to
+`--rate` cosign requests and `--read-rate` reads per second (0 turns a limit
+off). The token only controls who may ask. It does not change what the witness
+signs, and it is sent in the clear without TLS, so put a TLS reverse proxy in
+front across a network; behind a proxy the limits apply to the proxy's address.
 
 Operating notes:
 
 * **Back up the directory, and never run two copies.** Two witness processes
   with the same key and diverging state could be manipulated into cosigning two
-  histories. A restore from an old backup rewinds its memory: restore only if you
+  histories. On one machine the folder is locked, so a second `witness serve` on
+  it is refused; the lock cannot stop you running a copy of the folder somewhere
+  else. A restore from an old backup rewinds its memory: restore only if you
   accept that it will refuse any checkpoint that contradicts what it signed
   after the backup. The state file is only trusted after its signatures check out.
 * **The private key is `witness.key`** (mode 0600). Anyone holding it can sign

@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ghost1412/forelock/internal/readcap"
 	"os"
 	"strings"
 	"time"
@@ -481,9 +482,13 @@ func ExpectFromEntry(e log.Entry) Expect {
 	return Expect{Type: e.Type, Artifact: e.Artifact, SignedData: e.SignedData, Metadata: e.Metadata}
 }
 
+// MaxFileSize bounds a .qproof file ReadFile accepts. A real proof is a few
+// KiB; a witnessed one with many cosignatures is still far below this.
+const MaxFileSize = 16 << 20
+
 // ReadFile loads and parses a .qproof file.
 func ReadFile(path string) (*Bundle, error) {
-	data, err := os.ReadFile(path)
+	data, err := readcap.File(path, MaxFileSize)
 	if err != nil {
 		return nil, err
 	}

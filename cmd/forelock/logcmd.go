@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -122,10 +123,8 @@ func (c *cli) logServe(args []string) error {
 	var witnesses multiFlag
 	fs.Var(&witnesses, "witness", "URL of a witness to request cosignatures from (repeatable)")
 	interval := fs.Duration("witness-interval", cosigner.DefaultInterval, "how often failed or pending witness requests are retried")
-	tokenFile := fs.String("token-file", "", "file of tokens, one per line; appending then needs one of them")
-	openAppend := fs.Bool("open-append", false, "let anyone who can reach a non-local address append, without a token")
-	rate := fs.Float64("rate", 5, "appends per second allowed to each client address (0: no limit)")
-	readRate := fs.Float64("read-rate", 50, "reads per second allowed to each client address (0: no limit)")
+	witnessTokens := fs.String("witness-token-file", "", "file of lines `URL TOKEN`: the token to send to each witness that needs one")
+	acc := addAccessFlags(fs, "append", "appends")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -133,13 +132,15 @@ func (c *cli) logServe(args []string) error {
 	if len(pos) != 0 {
 		return usageErrorf("log serve takes no arguments")
 	}
-	var tokens []string
-	if *tokenFile != "" {
-		if tokens, err = readTokens(*tokenFile); err != nil {
-			return fmt.Errorf("reading --token-file: %w", err)
+	accessOpts, err := acc.options(*addr)
+	if err != nil {
+		return err
+	}
+	var witnessTok map[string]string
+	if *witnessTokens != "" {
+		if witnessTok, err = readURLTokens(*witnessTokens); err != nil {
+			return fmt.Errorf("reading --witness-token-file: %w", err)
 		}
-	} else if !*openAppend && !loopbackAddr(*addr) {
-		return usageErrorf("%s is reachable from other machines: give --token-file, or --open-append to let anyone append", *addr)
 	}
 	l, err := log.Open(*dir)
 	if err != nil {
@@ -149,13 +150,13 @@ func (c *cli) logServe(args []string) error {
 	c.warnOpenFolder(*dir)
 	logger := slog.New(slog.NewTextHandler(c.err, nil))
 
-	opts := []server.Option{server.WithTokens(tokens), server.WithRateLimit(*rate, *readRate)}
+	opts := accessOpts
 	runCtx, stopCosigner := context.WithCancel(c.ctx)
 	defer stopCosigner()
 	cosDone := make(chan struct{})
 	close0 := func() {}
 	if _, statErr := os.Stat(filepath.Join(*dir, cosigner.FileCosignatures)); len(witnesses) > 0 || statErr == nil {
-		cos, err := cosigner.New(l, *dir, witnesses, cosigner.Options{Interval: *interval, Logger: logger})
+		cos, err := cosigner.New(l, *dir, witnesses, cosigner.Options{Interval: *interval, Logger: logger, Tokens: witnessTok})
 		if err != nil {
 			return err
 		}
@@ -266,4 +267,58 @@ func loopbackAddr(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+// accessFlags are the flags that control who may write to a served log or
+// witness, and how fast.
+type accessFlags struct {
+	verb           string // "append" or "cosign"
+	tokenFile      *string
+	open           *bool
+	rate, readRate *float64
+}
+
+func addAccessFlags(fs *flag.FlagSet, verb, what string) *accessFlags {
+	return &accessFlags{
+		verb:      verb,
+		tokenFile: fs.String("token-file", "", "file of tokens, one per line; "+verb+"ing then needs one of them"),
+		open:      fs.Bool("open-"+verb, false, "let anyone who can reach a non-local address "+verb+", without a token"),
+		rate:      fs.Float64("rate", 5, what+" per second allowed to each client address (0: no limit)"),
+		readRate:  fs.Float64("read-rate", 50, "reads per second allowed to each client address (0: no limit)"),
+	}
+}
+
+// options turns the flags into server options, refusing an address other
+// machines can reach unless there is a token file or the open flag.
+func (a *accessFlags) options(addr string) ([]server.Option, error) {
+	var tokens []string
+	if *a.tokenFile != "" {
+		var err error
+		if tokens, err = readTokens(*a.tokenFile); err != nil {
+			return nil, fmt.Errorf("reading --token-file: %w", err)
+		}
+	} else if !*a.open && !loopbackAddr(addr) {
+		return nil, usageErrorf("%s is reachable from other machines: give --token-file, or --open-%s to let anyone %s", addr, a.verb, a.verb)
+	}
+	return []server.Option{server.WithTokens(tokens), server.WithRateLimit(*a.rate, *a.readRate)}, nil
+}
+
+// readURLTokens reads lines of "URL TOKEN".
+func readURLTokens(path string) (map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		u, t, ok := strings.Cut(line, " ")
+		if t = strings.TrimSpace(t); !ok || t == "" {
+			return nil, fmt.Errorf("line %q is not URL TOKEN", u)
+		}
+		out[u] = t
+	}
+	return out, nil
 }

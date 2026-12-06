@@ -32,6 +32,9 @@ type Client struct {
 	BaseURL string
 	// HTTP is the client used for requests; nil selects one with a timeout.
 	HTTP *http.Client
+	// Token, if set, is sent with cosign requests as a bearer token, for a
+	// witness run with --token-file.
+	Token string
 }
 
 // State fetches GET /v1/state.
@@ -67,6 +70,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.Token != "" && method == http.MethodPost {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	hc := c.HTTP
 	if hc == nil {

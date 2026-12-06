@@ -319,17 +319,23 @@ administrators), do not place them in shared or synced folders, and do not
 rely on the file mode. The tests skip their file-mode assertions on Windows
 for this reason.
 
-## One writer per log folder
+## One writer per log or witness folder
 
 A log folder has one writer: opening it for writing takes an operating system
-lock on the file `lock` inside it, and a second process is refused. The lock is
+lock on the file `lock` inside it, and a second process is refused. A witness
+folder is locked the same way while `witness serve` runs (`witness status` reads
+it without the lock). The lock does not stop someone from copying the folder and
+running the copy elsewhere, which is the case described in
+[witnesses.md](witnesses.md). The lock is
 advisory: it stops other Forelock processes, not a person or program that edits
 the files directly, and it may not hold on network file systems.
 
 ## Access to the log server
 
 `forelock log serve --token-file` requires a bearer token to append; reads are
-public. The token only limits who can append: it is not part of any proof and
+public. `forelock witness serve --token-file` does the same for cosign requests;
+the same limits apply, and a token only decides who may ask a witness, never what
+it signs. The token only limits who can append: it is not part of any proof and
 says nothing about who made an entry. The server has no TLS of its own, so
 without a TLS proxy a token can be read on the network. Rate limits are per TCP
 peer address and ignore forwarding headers; they slow a single noisy client and
@@ -339,8 +345,7 @@ are no defence against many addresses.
 
 Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
 attestations are confirmed only against data the verifier supplies), calling
-`anchor.OTS` from the log server, authentication and rate limiting on the
-witness server, multi-process locking of a witness directory,
+`anchor.OTS` from the log server, TLS in the servers themselves,
 key rotation and revocation, witness discovery, and independent security audit.
 
 ## The canary

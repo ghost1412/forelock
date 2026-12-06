@@ -11,6 +11,8 @@ import (
 
 	"github.com/ghost1412/forelock/pkg/anchor"
 	"github.com/ghost1412/forelock/pkg/log"
+	"github.com/ghost1412/forelock/pkg/pqsig"
+	"github.com/ghost1412/forelock/pkg/witness"
 )
 
 func serve(t *testing.T, opts ...Option) *httptest.Server {
@@ -117,5 +119,45 @@ func TestClientWaitsOutRateLimit(t *testing.T) {
 		if _, err := c.Submit(context.Background(), []log.Entry{entry("batch")}); err != nil {
 			t.Fatalf("submission %d: %v", i, err)
 		}
+	}
+}
+
+func TestWitnessNeedsTokenToCosign(t *testing.T) {
+	sk, err := pqsig.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "w")
+	if _, err := witness.Init(dir, sk.Public(), ""); err != nil {
+		t.Fatal(err)
+	}
+	w, err := witness.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	srv := httptest.NewServer(NewWitness(w, nil, WithTokens([]string{"secret"}), WithRateLimit(0.001, 0.001)))
+	defer srv.Close()
+	// An empty body is refused after authentication (400), never signed.
+	for auth, want := range map[string]int{
+		"":              http.StatusUnauthorized,
+		"Bearer wrong":  http.StatusUnauthorized,
+		"Bearer secret": http.StatusBadRequest,
+	} {
+		// Each probe is a new client address bucket? No: one burst of one, so
+		// use a fresh server per probe.
+		s := httptest.NewServer(NewWitness(w, nil, WithTokens([]string{"secret"})))
+		got := send(t, "POST", s.URL+"/v1/cosign", auth, "").StatusCode
+		s.Close()
+		if got != want {
+			t.Errorf("cosign with %q: status %d, want %d", auth, got, want)
+		}
+	}
+	if got := send(t, "GET", srv.URL+"/v1/state", "", "").StatusCode; got != http.StatusOK {
+		t.Errorf("state without a token: %d", got)
+	}
+	resp := send(t, "GET", srv.URL+"/v1/state", "", "")
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
+		t.Errorf("second read over the limit: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 }

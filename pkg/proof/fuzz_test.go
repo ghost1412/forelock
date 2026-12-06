@@ -2,6 +2,8 @@ package proof
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ghost1412/forelock/pkg/log"
@@ -38,4 +40,19 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("version changed in round trip: %d -> %d", b.Version, again.Version)
 		}
 	})
+}
+
+func TestReadFileRefusesHugeFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "huge.qproof")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(MaxFileSize + 1); err != nil { // a sparse file: no disk used
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := ReadFile(p); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("a file over the limit: %v", err)
+	}
 }

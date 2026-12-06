@@ -77,6 +77,7 @@ func newWitness(t *testing.T, f *fakeLog, now func() time.Time) (*Witness, strin
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { w.Close() })
 	w.now = now
 	return w, dir
 }
@@ -111,10 +112,12 @@ func TestCosignHappyPathAndPersistence(t *testing.T) {
 	}
 
 	// State survives a restart and the witness keeps refusing stale input.
+	w.Close()
 	w2, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { w2.Close() })
 	if got := w2.Snapshot().State; got == nil || got.Checkpoint.TreeSize != 7 {
 		t.Fatalf("state after reopen = %+v, want tree size 7", got)
 	}
@@ -274,6 +277,7 @@ func TestConfiguredOriginIsEnforced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { w.Close() })
 	w.now = fixedNow(t0)
 	f.grow("a", 1)
 	if _, err := w.Cosign(f.request(t, t0, 0)); !errors.Is(err, ErrInvalid) {
@@ -315,8 +319,9 @@ func TestTamperedStateFileIsRejected(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Replace(string(data), `"tree_size":2`, `"tree_size":1`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(dir); err == nil {
-		t.Fatal("tampered state.json accepted")
+	w.Close() // so the failure below is about the state, not the lock
+	if _, err := Open(dir); err == nil || errors.Is(err, ErrLocked) {
+		t.Fatalf("tampered state.json: %v", err)
 	}
 	// A state signed for a different log key is rejected as well.
 	other := newFakeLog(t)

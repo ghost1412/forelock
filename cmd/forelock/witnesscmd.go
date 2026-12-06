@@ -61,6 +61,7 @@ func (c *cli) witnessServe(args []string) error {
 	fs := c.newFlagSet("witness serve")
 	dir := fs.String("dir", defaultWitnessDir, "witness directory")
 	addr := fs.String("addr", "127.0.0.1:8081", "address to listen on")
+	acc := addAccessFlags(fs, "cosign", "cosign requests")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -68,13 +69,18 @@ func (c *cli) witnessServe(args []string) error {
 	if len(pos) != 0 {
 		return usageErrorf("witness serve takes no arguments")
 	}
+	opts, err := acc.options(*addr)
+	if err != nil {
+		return err
+	}
 	w, err := witness.Open(*dir)
 	if err != nil {
 		return err
 	}
+	defer w.Close()
 	logger := slog.New(slog.NewTextHandler(c.err, nil))
 	what := fmt.Sprintf("witness (key %s, follows log key %s)", w.KeyInfo().Fingerprint, w.LogKey().Fingerprint())
-	return c.serveHTTP(server.NewWitness(w, logger), *addr, what)
+	return c.serveHTTP(server.NewWitness(w, logger, opts...), *addr, what)
 }
 
 func (c *cli) witnessStatus(args []string) error {
@@ -87,7 +93,7 @@ func (c *cli) witnessStatus(args []string) error {
 	if len(pos) != 0 {
 		return usageErrorf("witness status takes no arguments")
 	}
-	w, err := witness.Open(*dir)
+	w, err := witness.OpenReadOnly(*dir)
 	if err != nil {
 		return err
 	}

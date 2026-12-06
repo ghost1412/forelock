@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ghost1412/forelock/internal/dirlock"
 	"os"
 	"path/filepath"
 	"sync"
@@ -115,6 +116,7 @@ type Witness struct {
 
 	mu    sync.Mutex
 	state *State
+	lock  *os.File // held while the witness is open for cosigning; nil when read-only
 }
 
 // Init creates a new witness in dir: a fresh ML-DSA-65 key, and a copy of the
@@ -130,6 +132,11 @@ func Init(dir string, logKey *pqsig.PublicKey, origin string) (*pqsig.PublicKey,
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	lock, err := dirlock.Lock(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
 	if _, err := os.Stat(filepath.Join(dir, FileConfig)); err == nil {
 		return nil, fmt.Errorf("a witness already exists in %s", dir)
 	}
@@ -158,8 +165,44 @@ func Init(dir string, logKey *pqsig.PublicKey, origin string) (*pqsig.PublicKey,
 	return pk, nil
 }
 
-// Open opens the witness in dir.
+// Open opens the witness in dir for cosigning and takes an exclusive lock on
+// the folder until Close: two processes that each hold the witness's key and
+// its own idea of the last checkpoint could be shown different histories and
+// cosign both. A second Open returns ErrLocked.
 func Open(dir string) (*Witness, error) {
+	if _, err := os.Stat(filepath.Join(dir, FileConfig)); err != nil {
+		return OpenReadOnly(dir) // reports a missing witness in the usual words
+	}
+	lock, err := dirlock.Lock(dir)
+	if err != nil {
+		return nil, err
+	}
+	w, err := OpenReadOnly(dir)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	w.lock = lock
+	return w, nil
+}
+
+// Close releases the lock taken by Open. It is safe to call on a witness from
+// OpenReadOnly.
+func (w *Witness) Close() error {
+	if w.lock == nil {
+		return nil
+	}
+	err := w.lock.Close()
+	w.lock = nil
+	return err
+}
+
+// ErrLocked means another process has the witness folder open.
+var ErrLocked = dirlock.ErrLocked
+
+// OpenReadOnly opens the witness in dir without taking the lock, to read its
+// keys and last checkpoint while a server runs. Do not use it to cosign.
+func OpenReadOnly(dir string) (*Witness, error) {
 	data, err := os.ReadFile(filepath.Join(dir, FileConfig))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
