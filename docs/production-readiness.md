@@ -11,7 +11,7 @@ each gap. See also the [threat model](threat-model.md).
 | Separate custody of the two log keys | `log.key` and `slh.key` sit in one folder, so one stolen copy yields both | A way to hold the keys apart, or in hardware |
 | Public log and independent witnesses | Without witnesses the log operator is a single point of trust and can backdate | Witnesses run by other people, with different keys and infrastructure |
 | Witness discovery | A verifier has to find witnesses and obtain their keys by hand | A documented, trusted way to list witnesses and their keys |
-| Server TLS | The servers speak plain HTTP, so tokens travel in the clear without a proxy | A documented TLS reverse proxy setup that has been run |
+| Server TLS | The servers speak plain HTTP, so tokens travel in the clear without a proxy. [self-host.md](self-host.md) has Caddy and nginx examples, both untested | A proxy setup that someone has run, written up with the commands |
 | Runs on macOS and ARM | CI builds, tests and runs the code on macOS (Apple Silicon and Intel) and Linux ARM, but the released binaries themselves have not been downloaded and run there, and Windows on ARM is untested | A person running the release binaries on that hardware |
 | Second signature for witnesses and the canary feed | Both rest on ML-DSA alone | Dual signing there too (a format change) |
 | File permissions on Windows | Windows does not enforce the mode bits that protect key files | Setting folder access rules, or a documented requirement |

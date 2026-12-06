@@ -275,7 +275,8 @@ token as its `token` input.
 A log folder has one writer at a time: while a server
 has it, `forelock anchor --dir` on the same folder is refused, so use
 `--server`. The HTTP API is specified in
-[docs/proof-format.md](docs/proof-format.md).
+[docs/proof-format.md](docs/proof-format.md). A start-to-finish walkthrough with
+tokens and a witness is in [docs/self-host.md](docs/self-host.md).
 
 ## The canary
 
