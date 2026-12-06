@@ -319,7 +319,9 @@ the files directly, and it may not hold on network file systems.
 ## Access to the log server
 
 `forelock log serve --token-file` requires a bearer token to append; reads are
-public. The token only limits who can append: it is not part of any proof and
+public. `forelock witness serve --token-file` does the same for cosign requests;
+the same limits apply, and a token only decides who may ask a witness, never what
+it signs. The token only limits who can append: it is not part of any proof and
 says nothing about who made an entry. The server has no TLS of its own, so
 without a TLS proxy a token can be read on the network. Rate limits are per TCP
 peer address and ignore forwarding headers; they slow a single noisy client and
@@ -329,8 +331,8 @@ are no defence against many addresses.
 
 Dual-signing witness cosignatures and the canary feed with SLH-DSA, verifying Bitcoin block headers and proof of work inside Forelock (OpenTimestamps
 attestations are confirmed only against data the verifier supplies), calling
-`anchor.OTS` from the log server, authentication and rate limiting on the
-witness server, multi-process locking of a witness directory,
+`anchor.OTS` from the log server, TLS in the servers themselves,
+multi-process locking of a witness directory,
 key rotation and revocation, witness discovery, and independent security audit.
 
 ## The canary

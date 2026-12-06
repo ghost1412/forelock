@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -243,4 +244,58 @@ func waitUntil(t *testing.T, cond func() bool) {
 		}
 	}
 	t.Fatal("condition not reached in time")
+}
+
+func TestWitnessTokensEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	logDir, logPub := filepath.Join(dir, "log"), filepath.Join(dir, "log", "log.pub")
+	mustOK(t, "log", "init", "--dir", logDir)
+	wDir := filepath.Join(dir, "w")
+	mustOK(t, "witness", "init", "--dir", wDir, "--log-pubkey", logPub)
+	tokens := filepath.Join(dir, "tokens.txt")
+	write(t, tokens, "witness-secret\n")
+	wURL, _ := startCmd(t, "witness", "serve", "--dir", wDir, "--addr", "127.0.0.1:0", "--token-file", tokens)
+
+	f := filepath.Join(dir, "doc.txt")
+	write(t, f, "needs a token\n")
+	anchor := func(logURL string) result {
+		return forelock(t, "anchor", f, "--server", logURL, "--pubkey", logPub, "--wait-witnesses",
+			"--witness-timeout", "2s", "--force")
+	}
+
+	// A log that sends no token gets no cosignature.
+	noTok, _ := startCmd(t, "log", "serve", "--dir", logDir, "--addr", "127.0.0.1:0", "--witness", wURL, "--witness-interval", "20ms")
+	if r := anchor(noTok); r.code == 0 {
+		t.Fatalf("cosigned without a token:\n%s", r.stdout)
+	}
+}
+
+func TestWitnessTokenFromLog(t *testing.T) {
+	dir := t.TempDir()
+	logDir, logPub := filepath.Join(dir, "log"), filepath.Join(dir, "log", "log.pub")
+	mustOK(t, "log", "init", "--dir", logDir)
+	wDir := filepath.Join(dir, "w")
+	mustOK(t, "witness", "init", "--dir", wDir, "--log-pubkey", logPub)
+	tokens := filepath.Join(dir, "tokens.txt")
+	write(t, tokens, "witness-secret\n")
+	wURL, _ := startCmd(t, "witness", "serve", "--dir", wDir, "--addr", "127.0.0.1:0", "--token-file", tokens)
+	sent := filepath.Join(dir, "sent.txt")
+	write(t, sent, wURL+" witness-secret\n")
+	logURL, _ := startCmd(t, "log", "serve", "--dir", logDir, "--addr", "127.0.0.1:0",
+		"--witness", wURL, "--witness-token-file", sent, "--witness-interval", "20ms")
+
+	f := filepath.Join(dir, "doc.txt")
+	write(t, f, "needs a token\n")
+	r := mustOK(t, "anchor", f, "--server", logURL, "--pubkey", logPub, "--wait-witnesses", "--witness-timeout", "10s")
+	if !strings.Contains(r.stdout, "witnesses: cosignatures from at least 1") {
+		t.Errorf("anchor output: %s", r.stdout)
+	}
+	mustOK(t, "verify", f, f+".qproof", "--pubkey", logPub, "--witness-key", filepath.Join(wDir, "witness.pub"), "--quorum", "1")
+
+	// A witness on an address other machines can reach needs a token file.
+	var out, errb bytes.Buffer
+	run(context.Background(), []string{"witness", "serve", "--dir", wDir, "--addr", "0.0.0.0:0"}, &out, &errb)
+	if !strings.Contains(errb.String(), "--open-cosign") {
+		t.Errorf("witness on every address without a token: %s", errb.String())
+	}
 }

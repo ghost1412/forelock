@@ -278,9 +278,16 @@ const maxWitnessBody = 1 << 20
 // Status codes: 400 malformed JSON, 405 wrong method, 409 refusal that is
 // evidence about the log (inconsistent, stale, clock), 413 body too large,
 // 422 invalid checkpoint, 500 storage failure.
-func NewWitness(wi *witness.Witness, logger *slog.Logger) http.Handler {
+//
+// WithTokens makes POST /v1/cosign need a bearer token, and WithRateLimit
+// limits each client address, as for a log. Nothing else changes.
+func NewWitness(wi *witness.Witness, logger *slog.Logger, opts ...Option) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	s := &server{logger: logger}
+	for _, o := range opts {
+		o(s)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/state", func(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +298,11 @@ func NewWitness(wi *witness.Witness, logger *slog.Logger) http.Handler {
 	})
 	mux.HandleFunc("/v1/cosign", func(w http.ResponseWriter, r *http.Request) {
 		if !method(w, r, http.MethodPost) {
+			return
+		}
+		if !s.authorized(r) {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeError(w, http.StatusUnauthorized, "this witness needs a valid token to cosign")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxWitnessBody)
@@ -331,5 +343,5 @@ func NewWitness(wi *witness.Witness, logger *slog.Logger) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
-	return mux
+	return s.limit(mux)
 }

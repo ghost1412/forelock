@@ -88,10 +88,24 @@ forelock witness status
 Publish `forelock-witness/witness.pub` (or its fingerprint, printed by `init` and
 `status`) where verifiers can find it independently of any proof.
 
-The witness endpoint has no authentication: anybody who can reach it can ask for
-a cosignature, but only a checkpoint signed by the pinned log key, consistent
-with the stored history, is ever cosigned, so the only thing a stranger can do
-is waste a little CPU. Request bodies are limited to 1 MiB.
+By default anybody who can reach the witness can ask for a cosignature, but only
+a checkpoint signed by the pinned log key, consistent with the stored history,
+is ever cosigned, so the only thing a stranger can do is waste a little CPU.
+Request bodies are limited to 1 MiB. To restrict who may ask, give the witness a
+file of tokens, one per line, and the log the matching token for each witness:
+
+```sh
+forelock witness serve --addr 0.0.0.0:8081 --token-file witness-tokens.txt
+# on the log operator's side, a file with lines "URL TOKEN":
+forelock log serve --witness https://witness.example.org --witness-token-file sent.txt
+```
+
+On an address other machines can reach, `witness serve` refuses to start without
+`--token-file` unless you pass `--open-cosign`. Each client address is limited to
+`--rate` cosign requests and `--read-rate` reads per second (0 turns a limit
+off). The token only controls who may ask. It does not change what the witness
+signs, and it is sent in the clear without TLS, so put a TLS reverse proxy in
+front across a network; behind a proxy the limits apply to the proxy's address.
 
 Operating notes:
 
