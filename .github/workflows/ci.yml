@@ -67,3 +67,36 @@ jobs:
         run: go test ./...
       - name: build
         run: go build -o forelock.exe ./cmd/forelock
+
+  # The release has binaries for macOS (Apple Silicon and Intel) and Linux on
+  # ARM. This job builds and tests on each and runs the binary once end to end.
+  test-platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: build and run the binary
+        run: |
+          set -euo pipefail
+          go build -o forelock ./cmd/forelock
+          work=$(mktemp -d)
+          ./forelock version
+          ./forelock log init --dir "$work/log" > /dev/null
+          echo hello > "$work/file.txt"
+          ./forelock anchor "$work/file.txt" --dir "$work/log" --pubkey "$work/log/log.pub"
+          ./forelock verify "$work/file.txt" "$work/file.txt.qproof" --pubkey "$work/log/log.pub"
+          echo tampered > "$work/file.txt"
+          if ./forelock verify "$work/file.txt" "$work/file.txt.qproof" --pubkey "$work/log/log.pub"; then
+            echo "a tampered file verified"; exit 1
+          fi
+          ./forelock log verify --dir "$work/log"
