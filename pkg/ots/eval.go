@@ -48,13 +48,29 @@ func apply(op Op, arg, msg []byte) ([]byte, error) {
 // every attestation. A branch that cannot be evaluated (an operation this
 // package does not implement, or an oversized message) is dropped from the
 // result and reported in problems; it is never treated as valid.
+// Limits on evaluating a hostile timestamp: real ones have a few dozen
+// operations and a handful of attestations.
+const (
+	MaxLeaves    = 4096
+	MaxEvalSteps = 10000
+)
+
 func (t *Timestamp) Leaves(msg []byte) (leaves []Leaf, problems []error) {
+	steps, truncated := 0, false
 	var walk func(t *Timestamp, msg []byte, path []string)
 	walk = func(t *Timestamp, msg []byte, path []string) {
 		for _, a := range t.Attestations {
+			if len(leaves) >= MaxLeaves {
+				truncated = true
+				return
+			}
 			leaves = append(leaves, Leaf{Attestation: a, Msg: msg, Path: append([]string(nil), path...)})
 		}
 		for _, s := range t.Steps {
+			if steps++; steps > MaxEvalSteps || truncated {
+				truncated = true
+				return
+			}
 			next, err := apply(s.Op, s.Arg, msg)
 			if err != nil {
 				problems = append(problems, fmt.Errorf("a branch after %d step(s) was not evaluated: %w", len(path), err))
@@ -68,6 +84,9 @@ func (t *Timestamp) Leaves(msg []byte) (leaves []Leaf, problems []error) {
 		}
 	}
 	walk(t, msg, nil)
+	if truncated {
+		problems = append(problems, fmt.Errorf("evaluation stopped after %d operations or %d attestations: the file is far larger than a real timestamp", MaxEvalSteps, MaxLeaves))
+	}
 	return leaves, problems
 }
 

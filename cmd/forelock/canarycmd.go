@@ -77,9 +77,9 @@ func (c *cli) printLevel(level canary.Level, signals []canary.Signal, now time.T
 		if sg.LastReviewed == "" {
 			reviewed = "not yet reviewed"
 		}
-		fmt.Fprintf(c.out, "  [%-5s] %s (%s, %s)%s\n", strings.ToUpper(string(sg.Status)), sg.Title, sg.Category, reviewed, extra)
+		fmt.Fprintf(c.out, "  [%-5s] %s (%s, %s)%s\n", strings.ToUpper(string(sg.Status)), safeText(sg.Title), safeText(sg.Category), reviewed, extra)
 		for _, u := range sg.Sources {
-			fmt.Fprintf(c.out, "          source: %s\n", u)
+			fmt.Fprintf(c.out, "          source: %s\n", safeText(u))
 		}
 	}
 }
@@ -182,12 +182,13 @@ func (c *cli) canarySign(args []string) error {
 func (c *cli) canaryVerify(args []string) error {
 	fs := c.newFlagSet("canary verify")
 	pubkey := fs.String("pubkey", "", "the canary's public key file, obtained out of band")
+	maxAge := fs.Duration("max-age", 0, "fail if the feed was generated longer ago than this, e.g. 72h (0: only show its age)")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usageErrorf("usage: forelock canary verify feed.json --pubkey canary.pub")
+		return usageErrorf("usage: forelock canary verify feed.json --pubkey canary.pub [--max-age 72h]")
 	}
 	var trusted *pqsig.PublicKey
 	if *pubkey != "" {
@@ -206,9 +207,15 @@ func (c *cli) canaryVerify(args []string) error {
 	if err != nil {
 		return c.canaryFailed(err)
 	}
-	fmt.Fprintf(c.out, "VALID: canary feed %s is correctly signed\n", pos[0])
+	// A signed feed stays valid forever, so an old "GREEN" can be replayed after
+	// the level has changed: the age has to be looked at, or limited.
+	age := time.Since(feed.GeneratedAt).Round(time.Minute)
+	if *maxAge > 0 && age > *maxAge {
+		return c.canaryFailed(fmt.Errorf("the feed was generated %s ago, longer than --max-age %s: it may be an old copy", age, *maxAge))
+	}
+	fmt.Fprintf(c.out, "VALID: canary feed %s is correctly signed\n", safeText(pos[0]))
 	c.printLevel(feed.Level, feed.Signals, feed.GeneratedAt)
-	fmt.Fprintf(c.out, "\n  generated:   %s\n", feed.GeneratedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(c.out, "\n  generated:   %s (%s ago; a signed feed never expires, check that this is recent)\n", feed.GeneratedAt.UTC().Format(time.RFC3339), age)
 	if pinned {
 		fmt.Fprintf(c.out, "  signing key: %s (matches %s)\n", feed.SigningKey.Fingerprint, *pubkey)
 	} else {
@@ -216,7 +223,7 @@ func (c *cli) canaryVerify(args []string) error {
 		fmt.Fprintln(c.err, "WARNING: the signing key was NOT independently verified: the feed was checked only against the key embedded in it.")
 		fmt.Fprintln(c.err, "  Re-run with --pubkey canary.pub, using a public key you obtained through a channel you trust.")
 	}
-	fmt.Fprintf(c.out, "\n%s\n", feed.Notice)
+	fmt.Fprintf(c.out, "\n%s\n", safeText(feed.Notice))
 	return nil
 }
 

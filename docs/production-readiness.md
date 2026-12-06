@@ -6,6 +6,7 @@ each gap. See also the [threat model](threat-model.md).
 
 | Missing | Why it matters | What would close it |
 |---|---|---|
+| Internal review only | An AI-assisted adversarial pass over the verifier found no way to make `verify` accept forged bytes, and one protocol gap: cosignatures do not cover the checkpoint timestamp or key ([threat model](threat-model.md), [draft fix](design/cosignature-v2.md)). That was not an independent review | The audit below |
 | Independent security and cryptography audit | Nobody outside the project has checked the formats, the verifier or the signing code. Parts were written with an AI assistant. | A review of [proof-format.md](proof-format.md), the verifier and the signing code by an independent reviewer, with findings fixed |
 | Key rotation and revocation | A leaked or lost key has no recovery path other than publishing a new one | A protocol; see the [draft design](design/key-rotation.md) |
 | Separate custody of the two log keys | `log.key` and `slh.key` sit in one folder, so one stolen copy yields both | A way to hold the keys apart, or in hardware |

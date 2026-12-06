@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ghost1412/forelock/internal/readcap"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -466,7 +467,7 @@ func (c *cli) otsVerify(args []string) error {
 }
 
 func readOTS(path string) (*ots.File, error) {
-	data, err := os.ReadFile(path)
+	data, err := readcap.File(path, ots.MaxFileSize)
 	if err != nil {
 		return nil, err
 	}

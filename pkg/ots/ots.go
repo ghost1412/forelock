@@ -35,6 +35,9 @@ const (
 	MaxDepth = 256
 	// MaxMsgLen bounds the intermediate message at any point of a hash path.
 	MaxMsgLen = 4096
+	// MaxSteps bounds the operations at one node of a timestamp tree. Real
+	// files have a handful; the duplicate check is quadratic in this number.
+	MaxSteps = 1024
 	// MaxPayload bounds an attestation payload.
 	MaxPayload = 8192
 	// MaxURILen bounds a pending-attestation calendar URI.
@@ -514,6 +517,9 @@ func parseTimestamp(r *reader, depth int) (*Timestamp, error) {
 					return nil, err
 				}
 				arg = bytes.Clone(arg)
+			}
+			if len(t.Steps) >= MaxSteps {
+				return nil, formatErr("more than %d operations at one node", MaxSteps)
 			}
 			for _, s := range t.Steps {
 				if s.Op == op && bytes.Equal(s.Arg, arg) {

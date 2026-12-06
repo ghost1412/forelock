@@ -150,10 +150,16 @@ func (c *cli) reportVerified(subject string, res *proof.Result, pubkeyPath, pubk
 		fmt.Fprintf(c.out, "  signed data: %d bytes, sha256 %s\n", e.SignedData.Size, e.SignedData.Digests.SHA256)
 	}
 	if e.Label != "" {
-		fmt.Fprintf(c.out, "  label:       %s\n", e.Label)
+		fmt.Fprintf(c.out, "  label:       %s\n", safeText(e.Label))
 	}
 	fmt.Fprintf(c.out, "  log entry:   #%d in a tree of %d entries (origin %s)\n", res.LeafIndex, res.Checkpoint.TreeSize, res.Checkpoint.Origin)
-	fmt.Fprintf(c.out, "  recorded no later than: %s (log checkpoint time)\n", res.Checkpoint.Timestamp.UTC().Format(time.RFC3339))
+	if res.WitnessQuorum > 0 {
+		// The witnesses did not sign this time, so the operator could have put any
+		// earlier date on a re-signed checkpoint: the witnessed time below is the bound.
+		fmt.Fprintf(c.out, "  recorded no later than: %s (the log operator's own claim; rely on the witnessed time below)\n", res.Checkpoint.Timestamp.UTC().Format(time.RFC3339))
+	} else {
+		fmt.Fprintf(c.out, "  recorded no later than: %s (log checkpoint time)\n", res.Checkpoint.Timestamp.UTC().Format(time.RFC3339))
+	}
 	if res.KeyTrusted {
 		fmt.Fprintf(c.out, "  log key:     %s (matches %s)\n", res.Fingerprint, pubkeyPath)
 	} else {
@@ -187,6 +193,9 @@ func (c *cli) reportVerified(subject string, res *proof.Result, pubkeyPath, pubk
 		fmt.Fprintf(c.out, "  witnesses:   WITNESSED: %d trusted witness(es) cosigned (quorum %d met)\n", len(res.Witnesses), res.WitnessQuorum)
 		for _, w := range res.Witnesses {
 			fmt.Fprintf(c.out, "               %s observed it at %s\n", w.Witness[:16], w.Timestamp.UTC().Format(time.RFC3339))
+			if w.Witness == res.Fingerprint {
+				fmt.Fprintf(c.err, "WARNING: witness %s is the log's own key: that is not an independent witness.\n", w.Witness[:16])
+			}
 		}
 		fmt.Fprintf(c.out, "  witnessed no later than: %s (the time by which %d independent witness(es) had seen this checkpoint)\n",
 			res.WitnessedBy.UTC().Format(time.RFC3339), res.WitnessQuorum)

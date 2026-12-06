@@ -211,7 +211,7 @@ A `.qproof` file is a single JSON document:
 
 | Field | Meaning |
 |---|---|
-| `format`, `version` | must be `"forelock-proof"` and `1`, `2` or `3`. Readers reject other values and unknown fields. |
+| `format`, `version` | must be `"forelock-proof"` and `1`, `2` or `3`. Readers reject other values and unknown fields. (The reference reader, Go's `encoding/json`, also accepts differently-cased field names and keeps the last of duplicate keys. Signatures cover canonical bytes, so this cannot make a false proof pass, but a second implementation should reject both.) |
 | `entry` | the logged entry (section 2) |
 | `leaf_index` | position of the entry's leaf in the tree |
 | `inclusion_proof` | audit path from the leaf to `checkpoint.root_hash` |

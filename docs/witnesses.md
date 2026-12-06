@@ -46,7 +46,7 @@ What a quorum of K witnesses gives you:
 
 | Attack by the log operator alone | Without witnesses | With a quorum of K trusted witnesses |
 |---|---|---|
-| Backdate: sign a checkpoint dated before it really existed | undetectable | the witnesses' own timestamps, from their own clocks, show when K of them saw it; the proof says "witnessed no later than" that time, and a witness refuses a checkpoint dated before the previous one |
+| Backdate: sign a checkpoint dated before it really existed | undetectable | the witnesses' own timestamps, from their own clocks, show when K of them saw it; the proof says "witnessed no later than" that time, and a witness refuses a checkpoint dated before the previous one. The log's own checkpoint timestamp is not covered by the cosignatures: rely on the witnessed time |
 | Split view: show two different histories | undetectable from one proof | a witness never cosigns a second history of the same log, so two verifiers who require the same witness cannot be shown contradicting trees |
 | Rewrite history after the fact | undetectable from one proof | the witnesses hold the old root and refuse the rewritten history |
 

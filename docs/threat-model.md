@@ -102,6 +102,16 @@ checkpoint it cosigned. A verifier that requires a quorum of K trusted witnesses
   timestamp, taken from the witnesses' clocks, not the operator's. A witness also
   refuses a checkpoint dated before the one it stored, or dated more than 10
   minutes ahead of its own clock.
+
+  **A limit you must know about:** a cosignature signs the witness's own time and
+  the checkpoint's origin, size and root. It does not sign the log's checkpoint
+  timestamp or the log's key. An operator can therefore re-sign a witnessed tree
+  head with an earlier checkpoint timestamp, and the real cosignatures still count
+  toward the quorum. The "recorded no later than" line is then the operator's false
+  claim, while "witnessed no later than" stays true. `forelock verify` now labels
+  the first as the operator's claim when a quorum is used. Rely on the witnessed
+  time. A fix needs a new cosignature format: see
+  [design/cosignature-v2.md](design/cosignature-v2.md) (draft, nothing built).
 * *Split view.* A witness never cosigns two different trees of the same size or two
   histories that diverge. Two verifiers who trust the same witnesses cannot be
   shown contradicting trees that both carry a quorum.

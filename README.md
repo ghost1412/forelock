@@ -31,7 +31,9 @@ check offline.
   signature, and compare the signer against a log key you trust.
 * **Witnesses** (independent parties with their own ML-DSA-65 keys) cosign the
   log's checkpoints only if each one provably extends the last, so the log
-  operator alone can no longer backdate a checkpoint or show two histories. A
+  operator alone can no longer show two histories or make the *witnessed* time
+  earlier than it was (the log's own timestamp is still its claim: rely on the
+  "witnessed no later than" line, see the threat model). A
   proof can carry their cosignatures and `verify` can require K trusted
   witnesses.
 * **Dual signing** (optional): a log can sign every checkpoint with ML-DSA-65
@@ -134,7 +136,8 @@ runs a log and a witness with tokens, anchors a file, verifies it and shows a
 changed file failing; its witness is yours, so it demonstrates the mechanics, not
 independent witnessing.
 
-Always pass `--pubkey`. Without it `forelock verify` can only use the public key
+Always pass `--pubkey`. Without it `forelock verify` still exits 0 after printing
+`VALID ... NOT PINNED`, so a script must pass it. Without it `forelock verify` can only use the public key
 embedded in the proof file, which an attacker can forge along with everything
 else, and it says so loudly. Publish your `log.pub` (or at least its
 fingerprint) where verifiers can find it independently of the proofs.
