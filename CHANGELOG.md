@@ -5,7 +5,7 @@ Forelock is an unaudited pre-release. Read
 No file or proof format changed in any release so far: a proof made by
 v0.1.0-rc.1 verifies with later versions and the other way round.
 
-## Unreleased (after v0.1.0-rc.2)
+## v0.1.0-rc.3
 
 Fixes from an internal, AI-assisted adversarial review (not an independent audit).
 No format changed.
@@ -23,6 +23,7 @@ No format changed.
 * `forelock canary verify` shows the feed's age and takes `--max-age`.
 * Docs: the backdating limit, parser quirks (case-insensitive keys, last duplicate
   wins), and that `verify` exits 0 without `--pubkey`.
+* Dependabot configuration for weekly Go module and Actions update PRs.
 
 ## v0.1.0-rc.2
 
