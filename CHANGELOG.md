@@ -5,7 +5,7 @@ Forelock is an unaudited pre-release. Read
 No file or proof format changed in any release so far: a proof made by
 v0.1.0-rc.1 verifies with later versions and the other way round.
 
-## v0.1.0-rc.3
+## Unreleased (planned as v0.1.0-rc.3; not tagged yet)
 
 Fixes from an internal, AI-assisted adversarial review (not an independent audit).
 No format changed.
