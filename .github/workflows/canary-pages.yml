@@ -86,7 +86,7 @@ jobs:
           "$RUNNER_TEMP/forelock" canary verify _site/feed.json --pubkey _site/canary.pub
           rm -f "$keyfile"
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         if: steps.key.outputs.present == 'true'
       - uses: actions/upload-pages-artifact@v3
         if: steps.key.outputs.present == 'true'
